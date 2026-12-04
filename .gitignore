@@ -1,0 +1,17 @@
+# Build outputs
+build/
+bin/
+*.o
+*.d
+*.out
+*.exe
+
+# Archives / submissions
+*.zip
+
+# Editors / IDEs
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+.DS_Store
