@@ -37,6 +37,11 @@ function Compile-Cpp {
         Write-Error "找不到 g++ 或 cl 編譯器。請先安裝 MinGW-w64 / MSYS2 或在 Visual Studio Developer PowerShell 中執行。"
         exit 1
     }
+
+    # $ErrorActionPreference does not apply to native executables, so check the exit code explicitly.
+    if ($LASTEXITCODE -ne 0) {
+        throw "編譯失敗：$OutputExe"
+    }
 }
 
 switch ($Action) {

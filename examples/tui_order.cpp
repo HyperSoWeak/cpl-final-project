@@ -1,9 +1,11 @@
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace ansi {
@@ -38,6 +40,9 @@ struct CartEntry {
     int dishId;
     int qty;
 };
+
+// Per-dish cap: keeps the cart layout (setw(2) qty column) intact and totals far from int overflow.
+constexpr int kMaxQty = 99;
 
 bool isWideCodepoint(char32_t cp) {
     return (cp >= 0x1100 && cp <= 0x115F) ||
@@ -274,8 +279,18 @@ int main() {
         } else if (cmd == "a") {
             int id = 0;
             int qty = 1;
-            if (!(iss >> id) || (iss >> qty && qty <= 0)) {
-                status = "格式錯誤，請輸入: a <編號> [數量]";
+            std::string qtyToken;
+            std::string extra;
+            const bool idOk = static_cast<bool>(iss >> id);
+            iss >> qtyToken >> extra;
+            bool qtyOk = true;
+            if (!qtyToken.empty()) {
+                const char* end = qtyToken.data() + qtyToken.size();
+                auto [ptr, ec] = std::from_chars(qtyToken.data(), end, qty);
+                qtyOk = ec == std::errc{} && ptr == end;
+            }
+            if (!idOk || !qtyOk || !extra.empty() || qty <= 0 || qty > kMaxQty) {
+                status = "格式錯誤，請輸入: a <編號> [數量 1-" + std::to_string(kMaxQty) + "]";
                 isError = true;
                 continue;
             }
@@ -289,6 +304,11 @@ int main() {
             auto cartIt = std::find_if(cart.begin(), cart.end(),
                                        [&](const CartEntry& e) { return e.dishId == id; });
             if (cartIt != cart.end()) {
+                if (cartIt->qty + qty > kMaxQty) {
+                    status = "單品數量上限為 " + std::to_string(kMaxQty) + " 份";
+                    isError = true;
+                    continue;
+                }
                 cartIt->qty += qty;
             } else {
                 cart.push_back(CartEntry{id, qty});
