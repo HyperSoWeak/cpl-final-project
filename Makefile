@@ -4,9 +4,11 @@ BUILD_DIR := build
 TARGET := $(BUILD_DIR)/app
 TEST_TARGET := $(BUILD_DIR)/tests
 
-SRC_FILES := $(wildcard src/*.cpp)
+# Recursive to match CMakeLists.txt (GLOB_RECURSE) and build.ps1 (-Recurse)
+SRC_FILES := $(shell find src -name '*.cpp')
 LIB_SRCS := $(filter-out src/main.cpp, $(SRC_FILES))
-TEST_SRCS := $(wildcard tests/*.cpp)
+TEST_SRCS := $(shell find tests -name '*.cpp')
+HEADERS := $(shell find include -name '*.hpp')
 EXAMPLE_SRCS := $(wildcard examples/*.cpp)
 EXAMPLE_BINS := $(patsubst examples/%.cpp,$(BUILD_DIR)/example_%,$(EXAMPLE_SRCS))
 
@@ -20,13 +22,13 @@ all: $(TARGET)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(TARGET): $(SRC_FILES) | $(BUILD_DIR)
+$(TARGET): $(SRC_FILES) $(HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(SRC_FILES) -o $(TARGET)
 
 run: $(TARGET)
 	./$(TARGET)
 
-test: $(TEST_SRCS) $(LIB_SRCS) | $(BUILD_DIR)
+test: $(TEST_SRCS) $(LIB_SRCS) $(HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(GTEST_CFLAGS) $(LIB_SRCS) $(TEST_SRCS) $(GTEST_LIBS) -o $(TEST_TARGET)
 	./$(TEST_TARGET)
 
