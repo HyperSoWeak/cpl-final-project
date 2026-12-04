@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet("build", "run", "examples", "clean")]
+    [ValidateSet("build", "run", "examples", "run-ansi", "run-storage", "run-tui", "clean")]
     [string]$Action = "build"
 )
 
@@ -39,18 +39,30 @@ function Compile-Cpp {
     }
 }
 
-if ($Action -eq "examples") {
-    Compile-Cpp -Inputs @("examples/ansi_menu.cpp") -OutputExe "$BuildDir/example_ansi_menu.exe"
-    Compile-Cpp -Inputs @("examples/file_storage.cpp") -OutputExe "$BuildDir/example_file_storage.exe"
-    Write-Host "Built examples:"
-    Write-Host "  .\$BuildDir\example_ansi_menu.exe"
-    Write-Host "  .\$BuildDir\example_file_storage.exe"
-    exit 0
-}
-
-Compile-Cpp -Inputs $SrcFiles -OutputExe "$BuildDir/app.exe"
-Write-Host "Built $BuildDir/app.exe"
-
-if ($Action -eq "run") {
-    & ".\$BuildDir\app.exe"
+switch ($Action) {
+    "examples" {
+        Compile-Cpp -Inputs @("examples/ansi_menu.cpp") -OutputExe "$BuildDir/example_ansi_menu.exe"
+        Compile-Cpp -Inputs @("examples/file_storage.cpp") -OutputExe "$BuildDir/example_file_storage.exe"
+        Compile-Cpp -Inputs @("examples/tui_order.cpp") -OutputExe "$BuildDir/example_tui_order.exe"
+        Write-Host "Built examples in $BuildDir/"
+    }
+    "run-ansi" {
+        Compile-Cpp -Inputs @("examples/ansi_menu.cpp") -OutputExe "$BuildDir/example_ansi_menu.exe"
+        & ".\$BuildDir\example_ansi_menu.exe"
+    }
+    "run-storage" {
+        Compile-Cpp -Inputs @("examples/file_storage.cpp") -OutputExe "$BuildDir/example_file_storage.exe"
+        & ".\$BuildDir\example_file_storage.exe"
+    }
+    "run-tui" {
+        Compile-Cpp -Inputs @("examples/tui_order.cpp") -OutputExe "$BuildDir/example_tui_order.exe"
+        & ".\$BuildDir\example_tui_order.exe"
+    }
+    default {
+        Compile-Cpp -Inputs $SrcFiles -OutputExe "$BuildDir/app.exe"
+        Write-Host "Built $BuildDir/app.exe"
+        if ($Action -eq "run") {
+            & ".\$BuildDir\app.exe"
+        }
+    }
 }

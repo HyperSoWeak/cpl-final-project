@@ -26,6 +26,7 @@ target_include_directories(app PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 if(BUILD_EXAMPLES)
     add_executable(example_ansi_menu examples/ansi_menu.cpp)
     add_executable(example_file_storage examples/file_storage.cpp)
+    add_executable(example_tui_order examples/tui_order.cpp)
 endif()
 
 # Optional unit tests (gtest is ONLY allowed for test binaries)

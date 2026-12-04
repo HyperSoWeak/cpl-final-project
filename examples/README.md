@@ -1,27 +1,28 @@
 # Examples
 
-這個資料夾放獨立可執行的參考範例（**不會**被編譯進主程式 `build/app`），方便大家快速參考合規寫法。
+這個資料夾放獨立可執行的參考範例（**不會**被編譯進主程式 `build/app`），方便快速參考合規寫法。
 
 ## 範例清單
 
-- [`ansi_menu.cpp`](ansi_menu.cpp)：示範如何只用 C++ 標準函式庫 + ANSI 跳脫序列（清畫面、顏色、`std::getline`）做出終端機互動選單，完全不呼叫 OS API 或 `std::system`。
-- [`file_storage.cpp`](file_storage.cpp)：示範如何用 `std::filesystem::path` 與 `std::fstream` 做跨平台檔案存讀檔。
+- [`tui_order.cpp`](tui_order.cpp)：純 C++23 + ANSI 跳脫序列的 TUI 點餐介面（Unicode 框線、標題列、菜單與購物車面板、加入／移除／結帳指令），完全不呼叫 OS API 或 `std::system`。
+- [`ansi_menu.cpp`](ansi_menu.cpp)：極簡 ANSI 跳脫序列編號選單與清畫面重繪範例。
+- [`file_storage.cpp`](file_storage.cpp)：`std::filesystem::path` 與 `std::fstream` 跨平台檔案存讀檔範例。
 - **單元測試寫法**：請參考 [`../tests/smoke_test.cpp`](../tests/smoke_test.cpp)（`gtest` 僅限用於 `tests/`）。
 
 ## 編譯與執行
 
 ### Linux / macOS
 ```bash
-make examples
-./build/example_ansi_menu
-./build/example_file_storage
+make run-tui
+make run-ansi
+make run-storage
 ```
 
 ### Windows (PowerShell)
 ```powershell
-.\build.ps1 examples
-.\build\example_ansi_menu.exe
-.\build\example_file_storage.exe
+.\build.ps1 run-tui
+.\build.ps1 run-ansi
+.\build.ps1 run-storage
 ```
 
 ### CMake（全平台）

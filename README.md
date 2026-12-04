@@ -4,7 +4,7 @@
 
 - 完整評分與程式碼規範：[`docs/期末專題評分規則：產品募資市場.pdf`](docs/期末專題評分規則：產品募資市場.pdf)
 - Coding Agent 開發規範（Cursor / Claude Code / Codex 等）：[`AGENTS.md`](AGENTS.md)
-- 參考範例（ANSI 介面、檔案讀寫）：[`examples/README.md`](examples/README.md)
+- 參考範例說明：[`examples/README.md`](examples/README.md)
 
 ---
 
@@ -18,16 +18,15 @@
 
 ### Windows
 
-> **重要提醒**：建議使用 **Windows Terminal** 執行（原生支援 ANSI 顏色與畫面控制）。如果中文顯示亂碼，請先在終端機執行 `chcp 65001` 切換為 UTF-8。
+> **重要提醒**：建議使用 **Windows Terminal** 執行（原生支援 ANSI 顏色、框線與清畫面）。如果中文顯示亂碼，請先在終端機執行 `chcp 65001` 切換為 UTF-8。
 
 #### 方法 A：PowerShell 一鍵腳本（最簡單，不需 CMake / Make）
 需先安裝 [MinGW-w64 / MSYS2](https://www.msys2.org/)（有 `g++`）或 Visual Studio（Developer PowerShell 有 `cl`）：
 
 ```powershell
-.\build.ps1 build      # 編譯主程式 -> build\app.exe
-.\build.ps1 run        # 編譯並執行主程式
-.\build.ps1 examples   # 編譯 examples/ 參考範例
-.\build.ps1 clean      # 清除 build/
+.\build.ps1 build        # 編譯主程式 -> build\app.exe
+.\build.ps1 run          # 編譯並執行主程式
+.\build.ps1 clean        # 清除 build/
 ```
 
 > 若 PowerShell 阻擋執行腳本，可改用：`powershell -ExecutionPolicy Bypass -File .\build.ps1 run`
@@ -54,16 +53,46 @@ ctest --test-dir build --output-on-failure
 make           # 編譯主程式 -> build/app
 make run       # 編譯並執行主程式
 make test      # 編譯並執行 gtest 單元測試（需已安裝 gtest）
-make examples  # 編譯 examples/ 參考範例
 make clean     # 清除編譯產物
 ```
 
 #### 方法 B：CMake
 ```bash
-cmake -B build -DBUILD_EXAMPLES=ON
+cmake -B build
 cmake --build build
 ./build/app
 ctest --test-dir build --output-on-failure
+```
+
+---
+
+## 如何執行範例程式 (`examples/`)
+
+`examples/` 內含三個獨立的合規參考範例（不會編譯進主程式）：
+- `examples/tui_order.cpp`：純 ANSI 框線面板 TUI 點餐介面（菜單、即時購物車、結帳指令）
+- `examples/ansi_menu.cpp`：極簡 ANSI 編號選單與清畫面重繪
+- `examples/file_storage.cpp`：`std::filesystem::path` + `std::fstream` 跨平台存讀檔
+
+### macOS / Linux（Makefile 直接跑）
+```bash
+make run-tui       # 編譯並執行 TUI 點餐範例
+make run-ansi      # 編譯並執行極簡 ANSI 選單範例
+make run-storage   # 編譯並執行跨平台檔案讀寫範例
+make examples      # 一次編譯全部範例（輸出在 build/example_*）
+```
+
+### Windows（PowerShell 直接跑）
+```powershell
+.\build.ps1 run-tui       # 編譯並執行 TUI 點餐範例
+.\build.ps1 run-ansi      # 編譯並執行極簡 ANSI 選單範例
+.\build.ps1 run-storage   # 編譯並執行跨平台檔案讀寫範例
+.\build.ps1 examples      # 一次編譯全部範例（輸出在 build\example_*.exe）
+```
+
+### CMake（全平台）
+```bash
+cmake -B build -DBUILD_EXAMPLES=ON
+cmake --build build
 ```
 
 ---

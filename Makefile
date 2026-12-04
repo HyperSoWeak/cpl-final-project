@@ -13,7 +13,7 @@ EXAMPLE_BINS := $(patsubst examples/%.cpp,$(BUILD_DIR)/example_%,$(EXAMPLE_SRCS)
 GTEST_CFLAGS := $(shell pkg-config --cflags gtest_main 2>/dev/null)
 GTEST_LIBS := $(shell pkg-config --libs gtest_main 2>/dev/null)
 
-.PHONY: all run test examples clean
+.PHONY: all run test examples run-ansi run-storage run-tui clean
 
 all: $(TARGET)
 
@@ -34,6 +34,15 @@ examples: $(EXAMPLE_BINS)
 
 $(BUILD_DIR)/example_%: examples/%.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+run-ansi: $(BUILD_DIR)/example_ansi_menu
+	./$(BUILD_DIR)/example_ansi_menu
+
+run-storage: $(BUILD_DIR)/example_file_storage
+	./$(BUILD_DIR)/example_file_storage
+
+run-tui: $(BUILD_DIR)/example_tui_order
+	./$(BUILD_DIR)/example_tui_order
 
 clean:
 	rm -rf $(BUILD_DIR)
