@@ -7,11 +7,13 @@ TEST_TARGET := $(BUILD_DIR)/tests
 SRC_FILES := $(wildcard src/*.cpp)
 LIB_SRCS := $(filter-out src/main.cpp, $(SRC_FILES))
 TEST_SRCS := $(wildcard tests/*.cpp)
+EXAMPLE_SRCS := $(wildcard examples/*.cpp)
+EXAMPLE_BINS := $(patsubst examples/%.cpp,$(BUILD_DIR)/example_%,$(EXAMPLE_SRCS))
 
 GTEST_CFLAGS := $(shell pkg-config --cflags gtest_main 2>/dev/null)
 GTEST_LIBS := $(shell pkg-config --libs gtest_main 2>/dev/null)
 
-.PHONY: all run test clean
+.PHONY: all run test examples clean
 
 all: $(TARGET)
 
@@ -27,6 +29,11 @@ run: $(TARGET)
 test: $(TEST_SRCS) $(LIB_SRCS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(GTEST_CFLAGS) $(LIB_SRCS) $(TEST_SRCS) $(GTEST_LIBS) -o $(TEST_TARGET)
 	./$(TEST_TARGET)
+
+examples: $(EXAMPLE_BINS)
+
+$(BUILD_DIR)/example_%: examples/%.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< -o $@
 
 clean:
 	rm -rf $(BUILD_DIR)
