@@ -3,8 +3,7 @@
 延續課程作業的訂餐軟體專案，純 C++23 標準函式庫實作（終端機文字介面）。
 
 - 完整評分與程式碼規範：[`docs/期末專題評分規則：產品募資市場.pdf`](docs/期末專題評分規則：產品募資市場.pdf)
-- Coding Agent 開發規範（Cursor / Claude Code / Codex 等）：[`AGENTS.md`](AGENTS.md)
-- 參考範例說明：[`examples/README.md`](examples/README.md)
+- 合規紅線（也會被 coding agent 自動讀取）：[`AGENTS.md`](AGENTS.md)
 
 ---
 
@@ -66,34 +65,24 @@ ctest --test-dir build --output-on-failure
 
 ---
 
-## 如何執行範例程式 (`examples/`)
+## 參考範例（`examples` branch）
 
-`examples/` 內含三個獨立的合規參考範例（不會編譯進主程式）：
-- `examples/tui_order.cpp`：純 ANSI 框線面板 TUI 點餐介面（菜單、即時購物車、結帳指令）
-- `examples/ansi_menu.cpp`：極簡 ANSI 編號選單與清畫面重繪
-- `examples/file_storage.cpp`：`std::filesystem::path` + `std::fstream` 跨平台存讀檔
+main 不放範例，避免 coding agent 直接照抄、限制大家的設計。有興趣的人可以自己切過去看：
 
-### macOS / Linux（Makefile 直接跑）
 ```bash
-make run-tui       # 編譯並執行 TUI 點餐範例
-make run-ansi      # 編譯並執行極簡 ANSI 選單範例
-make run-storage   # 編譯並執行跨平台檔案讀寫範例
-make examples      # 一次編譯全部範例（輸出在 build/example_*）
+git fetch origin
+git switch examples     # 看完切回來：git switch main
 ```
 
-### Windows（PowerShell 直接跑）
-```powershell
-.\build.ps1 run-tui       # 編譯並執行 TUI 點餐範例
-.\build.ps1 run-ansi      # 編譯並執行極簡 ANSI 選單範例
-.\build.ps1 run-storage   # 編譯並執行跨平台檔案讀寫範例
-.\build.ps1 examples      # 一次編譯全部範例（輸出在 build\example_*.exe）
-```
+內含合規的 ANSI 選單、TUI 點餐介面、`std::filesystem` 檔案讀寫範例，各自可獨立編譯執行（說明見該 branch 的 `examples/README.md`）。
 
-### CMake（全平台）
-```bash
-cmake -B build -DBUILD_EXAMPLES=ON
-cmake --build build
-```
+---
+
+## 使用 Coding Agent
+
+- [`AGENTS.md`](AGENTS.md) 只放合規紅線、建置指令與少量通用慣例，刻意保持精簡。
+- 功能需求、架構設計請自己寫 prompt 跟 agent 溝通；個人化的 agent 設定請放在不會被 commit 的檔案（如 `CLAUDE.local.md`，已列入 `.gitignore`）。
+- 不論 agent 產出什麼，commit 前請自己對照下方合規清單檢查。
 
 ---
 
@@ -103,9 +92,9 @@ cmake --build build
 ├── include/          # 標頭檔（.hpp）
 ├── src/              # 主程式與核心邏輯（.cpp）
 ├── tests/            # GoogleTest 單元測試
-├── examples/         # 獨立參考範例（不編進主程式）
 ├── docs/             # 評分規則與設計文件
-├── AGENTS.md         # Coding Agent 規範與合規紅線
+├── AGENTS.md         # 合規紅線與建置指令（agent 會自動讀取）
+├── CLAUDE.md         # 指向 AGENTS.md
 ├── CMakeLists.txt    # 跨平台 CMake 設定
 ├── Makefile          # Linux / macOS 建置腳本
 └── build.ps1         # Windows PowerShell 建置腳本
