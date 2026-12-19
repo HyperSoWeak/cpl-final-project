@@ -6,6 +6,8 @@
 #include <cmath>
 #include <ctime>
 #include <iomanip>
+#include <iterator>
+#include <ranges>
 #include <sstream>
 #include <utility>
 
@@ -16,14 +18,12 @@ namespace {
 std::string currentTimestamp() {
     const auto now = std::chrono::system_clock::now();
     const std::time_t t = std::chrono::system_clock::to_time_t(now);
-    std::tm tmBuf{};
-#if defined(_WIN32)
-    localtime_s(&tmBuf, &t);
-#else
-    localtime_r(&t, &tmBuf);
-#endif
+    const std::tm* tmPtr = std::localtime(&t);
+    if (tmPtr == nullptr) {
+        return "1970-01-01 00:00";
+    }
     std::ostringstream oss;
-    oss << std::put_time(&tmBuf, "%Y-%m-%d %H:%M");
+    oss << std::put_time(tmPtr, "%Y-%m-%d %H:%M");
     return oss.str();
 }
 
@@ -86,11 +86,7 @@ int Cart::totalPrice() const {
 
 std::vector<Shop> getOpenShops(const std::vector<Shop>& shops) {
     std::vector<Shop> result;
-    for (const auto& shop : shops) {
-        if (shop.isOpen) {
-            result.push_back(shop);
-        }
-    }
+    std::ranges::copy_if(shops, std::back_inserter(result), &Shop::isOpen);
     return result;
 }
 
@@ -161,8 +157,7 @@ bool updateCartQuantity(Cart& cart,
                         std::string& errMsg) {
     errMsg.clear();
 
-    auto it = std::find_if(cart.items.begin(), cart.items.end(),
-                           [&](const CartItem& item) { return item.productId == productId; });
+    auto it = std::ranges::find(cart.items, productId, &CartItem::productId);
     if (it == cart.items.end()) {
         errMsg = "購物車中找不到指定的商品（" + productId + "）。";
         return false;
@@ -185,8 +180,7 @@ bool removeFromCart(Cart& cart,
                     std::string& errMsg) {
     errMsg.clear();
 
-    auto it = std::find_if(cart.items.begin(), cart.items.end(),
-                           [&](const CartItem& item) { return item.productId == productId; });
+    auto it = std::ranges::find(cart.items, productId, &CartItem::productId);
     if (it == cart.items.end()) {
         errMsg = "購物車中找不到要移除的商品（" + productId + "）。";
         return false;
@@ -296,22 +290,6 @@ std::vector<Order> getOrdersByBuyer(const std::vector<Order>& orders,
 // P1：簡化版團體訂餐與自動分帳計算
 // ==========================================
 
-struct GroupOrderMember {
-    std::string memberId;
-    std::vector<CartItem> items;
-    int paidAmount = 0;
-    int budgetLimit = -1; // -1 表示未設定個別預算上限
-    int subtotal() const;
-};
-
-struct GroupOrder {
-    std::string groupId;
-    std::string hostBuyerId;
-    std::string shopId;
-    std::vector<GroupOrderMember> members;
-    int totalAmount() const;
-};
-
 int GroupOrderMember::subtotal() const {
     long long sum = 0;
     for (const auto& item : items) {
@@ -370,8 +348,7 @@ bool addItemToGroupOrder(GroupOrder& groupOrder,
         return false;
     }
 
-    auto memberIt = std::find_if(groupOrder.members.begin(), groupOrder.members.end(),
-                                 [&](const GroupOrderMember& m) { return m.memberId == memberId; });
+    auto memberIt = std::ranges::find(groupOrder.members, memberId, &GroupOrderMember::memberId);
     if (memberIt == groupOrder.members.end()) {
         groupOrder.members.push_back(GroupOrderMember{memberId, {}, 0, -1});
         memberIt = std::prev(groupOrder.members.end());
@@ -401,35 +378,6 @@ std::vector<std::pair<std::string, int>> calculateGroupSplit(const GroupOrder& g
 // ==========================================
 // P2：搜尋篩選、收藏餐廳、照上次點餐、欠款與預算提醒
 // ==========================================
-
-struct FavoritePresetCombo {
-    std::string comboName;
-    std::string shopId;
-    std::vector<CartItem> items;
-};
-
-struct BuyerPreferences {
-    std::string buyerId;
-    std::vector<std::string> favoriteShopIds;
-    std::vector<std::string> avoidedAllergens;
-    bool vegetarianOnly = false;
-    std::vector<std::string> frequentCompanions;
-    std::vector<FavoritePresetCombo> savedCombos;
-};
-
-struct MemberDebtRecord {
-    std::string memberId;
-    int owedAmount = 0;
-    int paidAmount = 0;
-    int unpaidDebt = 0;
-};
-
-struct BudgetCheckResult {
-    bool withinBudget = true;
-    int currentAmount = 0;
-    int budgetLimit = 0;
-    int remainingOrExceeded = 0;
-};
 
 std::vector<Shop> searchOpenShopsByKeyword(const std::vector<Shop>& shops,
                                            const std::string& keyword) {
@@ -478,7 +426,7 @@ bool toggleFavoriteShop(BuyerPreferences& prefs,
         return false;
     }
 
-    auto it = std::find(prefs.favoriteShopIds.begin(), prefs.favoriteShopIds.end(), shopId);
+    auto it = std::ranges::find(prefs.favoriteShopIds, shopId);
     if (it != prefs.favoriteShopIds.end()) {
         prefs.favoriteShopIds.erase(it);
         isNowFavorite = false;
@@ -493,7 +441,7 @@ std::vector<Shop> getFavoriteShops(const std::vector<Shop>& shops,
                                    const BuyerPreferences& prefs) {
     std::vector<Shop> result;
     for (const auto& shop : shops) {
-        if (std::find(prefs.favoriteShopIds.begin(), prefs.favoriteShopIds.end(), shop.shopId) !=
+        if (std::ranges::find(prefs.favoriteShopIds, shop.shopId) !=
             prefs.favoriteShopIds.end()) {
             result.push_back(shop);
         }
@@ -529,8 +477,7 @@ bool reorderLastOrder(const std::string& buyerId,
         return false;
     }
 
-    auto shopIt = std::find_if(shops.begin(), shops.end(),
-                               [&](const Shop& s) { return s.shopId == lastOrder->shopId; });
+    auto shopIt = std::ranges::find(shops, lastOrder->shopId, &Shop::shopId);
     if (shopIt == shops.end() || !shopIt->isOpen) {
         errMsg = "上次訂購的店家目前未營業或已下架，無法重新點餐。";
         return false;
@@ -542,8 +489,7 @@ bool reorderLastOrder(const std::string& buyerId,
     }
 
     for (const auto& oldItem : lastOrder->items) {
-        auto prodIt = std::find_if(products.begin(), products.end(),
-                                   [&](const Product& p) { return p.productId == oldItem.productId; });
+        auto prodIt = std::ranges::find(products, oldItem.productId, &Product::productId);
         if (prodIt != products.end() && prodIt->isAvailable && prodIt->shopId == lastOrder->shopId) {
             std::string itemErr;
             if (addToCart(cart, *prodIt, oldItem.quantity, oldItem.note, itemErr)) {
@@ -569,8 +515,7 @@ bool recordGroupMemberPayment(GroupOrder& groupOrder,
         return false;
     }
 
-    auto memberIt = std::find_if(groupOrder.members.begin(), groupOrder.members.end(),
-                                 [&](const GroupOrderMember& m) { return m.memberId == memberId; });
+    auto memberIt = std::ranges::find(groupOrder.members, memberId, &GroupOrderMember::memberId);
     if (memberIt == groupOrder.members.end()) {
         errMsg = "團體訂單中找不到成員（" + memberId + "）。";
         return false;
@@ -600,21 +545,6 @@ BudgetCheckResult checkGroupBudget(const GroupOrder& groupOrder, int budgetLimit
 // ==========================================
 // 暫緩項目擴充：商品飲食標籤、過敏原與營養資訊提醒
 // ==========================================
-
-struct ProductDietInfo {
-    std::string productId;
-    bool isVegetarian = false;
-    int spicyLevel = 0;
-    int caloriesKcal = -1;
-    std::vector<std::string> ingredients;
-    std::vector<std::string> allergens;
-};
-
-struct CartDietSummary {
-    int totalKnownCalories = 0;
-    int unknownCalorieItemCount = 0;
-    std::vector<std::string> warningMessages;
-};
 
 std::string formatProductDietBadge(const ProductDietInfo& info) {
     std::ostringstream oss;
@@ -652,11 +582,10 @@ std::vector<Product> filterProductsByDietPreferences(const std::vector<Product>&
             continue;
         }
 
-        auto infoIt = std::find_if(dietInfos.begin(), dietInfos.end(),
-                                   [&](const ProductDietInfo& d) { return d.productId == product.productId; });
+        auto infoIt = std::ranges::find(dietInfos, product.productId, &ProductDietInfo::productId);
 
         if (infoIt == dietInfos.end()) {
-            if (!prefs.vegetarianOnly) {
+            if (!prefs.vegetarianOnly && prefs.avoidedAllergens.empty()) {
                 safeProducts.push_back(product);
             }
             continue;
@@ -700,8 +629,7 @@ CartDietSummary evaluateCartDietAndNutrition(const Cart& cart,
     CartDietSummary summary;
 
     for (const auto& item : cart.items) {
-        auto infoIt = std::find_if(dietInfos.begin(), dietInfos.end(),
-                                   [&](const ProductDietInfo& d) { return d.productId == item.productId; });
+        auto infoIt = std::ranges::find(dietInfos, item.productId, &ProductDietInfo::productId);
         if (infoIt == dietInfos.end()) {
             summary.unknownCalorieItemCount += item.quantity;
             continue;
@@ -747,33 +675,6 @@ CartDietSummary evaluateCartDietAndNutrition(const Cart& cart,
 // #10 預算配餐推薦 & #12 湊單建議
 // ==========================================
 
-enum class MealRole {
-    Main,
-    Drink,
-    SideOrOther
-};
-
-struct ProductRoleTag {
-    std::string productId;
-    MealRole role = MealRole::SideOrOther;
-};
-
-struct MealComboRecommendation {
-    std::string shopId;
-    Product mainProduct;
-    Product drinkProduct;
-    int comboPrice = 0;
-    int remainingBudget = 0;
-};
-
-struct AddOnRecommendation {
-    bool thresholdReached = false;
-    int currentTotal = 0;
-    int targetThreshold = 0;
-    int amountNeeded = 0;
-    std::vector<Product> recommendedItems;
-};
-
 std::vector<MealComboRecommendation> recommendBudgetMealCombos(
     const std::string& shopId,
     const std::vector<Product>& products,
@@ -795,8 +696,7 @@ std::vector<MealComboRecommendation> recommendBudgetMealCombos(
     std::vector<Product> drinks;
 
     for (const auto& prod : safeMenu) {
-        auto tagIt = std::find_if(roleTags.begin(), roleTags.end(),
-                                  [&](const ProductRoleTag& t) { return t.productId == prod.productId; });
+        auto tagIt = std::ranges::find(roleTags, prod.productId, &ProductRoleTag::productId);
         if (tagIt == roleTags.end()) {
             continue;
         }
@@ -889,57 +789,13 @@ AddOnRecommendation suggestItemsForThreshold(const Cart& cart,
 // 補齊其餘買家功能：跨單欠款、每人預算、常點組合、外送費排序、評價商店、會員等級與點數
 // ==========================================
 
-struct CrossOrderDebtSummary {
-    std::string memberId;
-    long long totalOwed = 0;
-    long long totalPaid = 0;
-    long long totalUnpaid = 0;
-};
-
-struct MemberBudgetStatus {
-    std::string memberId;
-    int subtotal = 0;
-    int budgetLimit = -1;     // -1 代表未設上限
-    bool hasLimit = false;
-    bool withinBudget = true;
-    int diffAmount = 0;       // 有上限時：budgetLimit - subtotal（負數代表超支）
-};
-
-struct ShopDeliveryFeeOption {
-    Shop shop;
-    int estimatedFee = 0;
-};
-
-struct ShopReview {
-    std::string reviewId;
-    std::string shopId;
-    std::string buyerId;
-    int rating = 5;           // 1 ~ 5 星
-    std::string comment;
-    std::string sellerReply;
-};
-
-enum class LoyaltyTier {
-    Bronze,
-    Silver,
-    Gold
-};
-
-struct BuyerLoyaltyAccount {
-    std::string buyerId;
-    long long cumulativeSpend = 0;
-    int pointsBalance = 0;
-    LoyaltyTier tier = LoyaltyTier::Bronze;
-};
-
 // #7 跨多筆團體訂單累計欠款
 std::vector<CrossOrderDebtSummary> calculateCrossOrderDebts(
     const std::vector<GroupOrder>& groupOrders) {
     std::vector<CrossOrderDebtSummary> summaries;
     for (const auto& g : groupOrders) {
         for (const auto& m : g.members) {
-            auto it = std::find_if(summaries.begin(), summaries.end(),
-                                   [&](const CrossOrderDebtSummary& s) { return s.memberId == m.memberId; });
+            auto it = std::ranges::find(summaries, m.memberId, &CrossOrderDebtSummary::memberId);
             if (it == summaries.end()) {
                 summaries.push_back(CrossOrderDebtSummary{m.memberId, 0, 0, 0});
                 it = std::prev(summaries.end());
@@ -965,8 +821,7 @@ bool setGroupMemberBudget(GroupOrder& groupOrder,
         errMsg = "每人預算上限不可為負數。";
         return false;
     }
-    auto it = std::find_if(groupOrder.members.begin(), groupOrder.members.end(),
-                           [&](const GroupOrderMember& m) { return m.memberId == memberId; });
+    auto it = std::ranges::find(groupOrder.members, memberId, &GroupOrderMember::memberId);
     if (it == groupOrder.members.end()) {
         errMsg = "團體訂單中找不到成員（" + memberId + "）。";
         return false;
@@ -1001,8 +856,7 @@ bool saveFavoritePresetCombo(BuyerPreferences& prefs,
         errMsg = "常點組合名稱、店家或品項不可為空。";
         return false;
     }
-    auto it = std::find_if(prefs.savedCombos.begin(), prefs.savedCombos.end(),
-                           [&](const FavoritePresetCombo& c) { return c.comboName == comboName; });
+    auto it = std::ranges::find(prefs.savedCombos, comboName, &FavoritePresetCombo::comboName);
     if (it != prefs.savedCombos.end()) {
         *it = FavoritePresetCombo{comboName, shopId, items};
     } else {
@@ -1021,15 +875,13 @@ bool applyFavoritePresetComboToCart(const BuyerPreferences& prefs,
     errMsg.clear();
     addedCount = 0;
 
-    auto comboIt = std::find_if(prefs.savedCombos.begin(), prefs.savedCombos.end(),
-                                [&](const FavoritePresetCombo& c) { return c.comboName == comboName; });
+    auto comboIt = std::ranges::find(prefs.savedCombos, comboName, &FavoritePresetCombo::comboName);
     if (comboIt == prefs.savedCombos.end()) {
         errMsg = "找不到指定的常點組合（" + comboName + "）。";
         return false;
     }
 
-    auto shopIt = std::find_if(shops.begin(), shops.end(),
-                               [&](const Shop& s) { return s.shopId == comboIt->shopId; });
+    auto shopIt = std::ranges::find(shops, comboIt->shopId, &Shop::shopId);
     if (shopIt == shops.end() || !shopIt->isOpen) {
         errMsg = "常點組合所屬店家目前未營業。";
         return false;
@@ -1041,8 +893,7 @@ bool applyFavoritePresetComboToCart(const BuyerPreferences& prefs,
     }
 
     for (const auto& savedItem : comboIt->items) {
-        auto prodIt = std::find_if(products.begin(), products.end(),
-                                   [&](const Product& p) { return p.productId == savedItem.productId; });
+        auto prodIt = std::ranges::find(products, savedItem.productId, &Product::productId);
         if (prodIt != products.end() && prodIt->isAvailable && prodIt->shopId == comboIt->shopId) {
             std::string itemErr;
             if (addToCart(cart, *prodIt, savedItem.quantity, savedItem.note, itemErr)) {
@@ -1182,14 +1033,25 @@ bool redeemPointsForOrder(BuyerLoyaltyAccount& account,
 }
 
 void refundPointsOnCancelledOrder(BuyerLoyaltyAccount& account,
+                                  int orderPaidAmount,
                                   int earnedPointsToRevoke,
                                   int redeemedPointsToRefund) {
-    if (earnedPointsToRevoke > 0) {
-        account.pointsBalance = std::max(0, account.pointsBalance - earnedPointsToRevoke);
+    if (orderPaidAmount > 0) {
+        account.cumulativeSpend = std::max(
+            0LL, account.cumulativeSpend - static_cast<long long>(orderPaidAmount));
+        account.tier = computeLoyaltyTier(account.cumulativeSpend);
     }
-    if (redeemedPointsToRefund > 0) {
-        account.pointsBalance += redeemedPointsToRefund;
-    }
+    const long long nextBalance =
+        static_cast<long long>(account.pointsBalance) +
+        static_cast<long long>(std::max(0, redeemedPointsToRefund)) -
+        static_cast<long long>(std::max(0, earnedPointsToRevoke));
+    account.pointsBalance = static_cast<int>(std::max(0LL, nextBalance));
+}
+
+void refundPointsOnCancelledOrder(BuyerLoyaltyAccount& account,
+                                  int earnedPointsToRevoke,
+                                  int redeemedPointsToRefund) {
+    refundPointsOnCancelledOrder(account, 0, earnedPointsToRevoke, redeemedPointsToRefund);
 }
 
 } // namespace cpl::food

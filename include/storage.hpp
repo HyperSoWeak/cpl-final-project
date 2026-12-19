@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common.hpp"
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -34,10 +35,10 @@
 namespace cpl::food {
 
 struct StoragePaths {
-    std::string usersFile = "data/users.txt";
-    std::string shopsFile = "data/shops.txt";
-    std::string productsFile = "data/products.txt";
-    std::string ordersFile = "data/orders.txt";
+    std::filesystem::path usersFile = std::filesystem::path("data") / "users.txt";
+    std::filesystem::path shopsFile = std::filesystem::path("data") / "shops.txt";
+    std::filesystem::path productsFile = std::filesystem::path("data") / "products.txt";
+    std::filesystem::path ordersFile = std::filesystem::path("data") / "orders.txt";
 };
 
 class Storage {
