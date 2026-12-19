@@ -2,15 +2,25 @@
 #include <memory>
 #include <utility>
 
-// The placeholder (void) cast only makes this skeleton compile.
-
 DeliveryApp::DeliveryApp(const std::vector<Restaurant>& restaurants, int pageSize)
-    : data_(restaurants) {
-    // TODO 14: Build the screen. Create a RestaurantPanel for (data_, pageSize)
-    // with std::make_unique, store its address (unique_ptr::get()) in
-    // restaurantPanel_, then move it into screen_ (the App) with addComponent().
-    // The App holds only this panel.
+    : data_(restaurants), pageSize_(pageSize) {
+    switchToCustomerPanel(pageSize_);
+}
+
+void DeliveryApp::switchToCustomerPanel(int pageSize) {
+    // Clear screen_ by re-initializing or creating a new Panel root if needed.
+    // Since Panel doesn't have clear(), we can recreate screen_ or assign a new Panel.
+    screen_ = Panel{};
+    deliveryDashboardPanel_ = nullptr;
     auto panelPtr = std::make_unique<RestaurantPanel>(data_, pageSize);
     restaurantPanel_ = panelPtr.get();
+    screen_.addComponent(std::move(panelPtr));
+}
+
+void DeliveryApp::switchToDeliveryDashboardPanel(const DeliveryPerson& dp) {
+    screen_ = Panel{};
+    restaurantPanel_ = nullptr;
+    auto panelPtr = std::make_unique<DeliveryDashboardPanel>(dp);
+    deliveryDashboardPanel_ = panelPtr.get();
     screen_.addComponent(std::move(panelPtr));
 }

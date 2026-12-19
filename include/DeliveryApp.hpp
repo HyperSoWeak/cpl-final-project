@@ -9,6 +9,8 @@
 #include "Panel/Panel.hpp"
 #include "Panel/Restaurant/RestaurantList.hpp"
 #include "Panel/Restaurant/RestaurantPanel.hpp"
+#include "Panel/Delivery/DeliveryDashboardPanel.hpp"
+#include "Delivery/DeliveryAccount.hpp"
 #include "Restaurant/Restaurant.hpp"
 #include "Restaurant/RestaurantData.hpp"
 #include <ostream>
@@ -50,13 +52,29 @@ public:
     /// @return The table, read-only.
     const RestaurantList& table() const { return restaurantPanel_->table(); }
     /// @param message The new message for the command bar.
-    void setMessage(const std::string& message) { restaurantPanel_->setMessage(message); }
+    void setMessage(const std::string& message) {
+        if (restaurantPanel_) {
+            restaurantPanel_->setMessage(message);
+        } else if (deliveryDashboardPanel_) {
+            deliveryDashboardPanel_->setMessage(message);
+        }
+    }
     /// @return The root of the screen.
     const Panel& screen() const { return screen_; }
     /// @param out The stream to draw the whole screen to.
     void render(std::ostream& out) const { screen_.render(out); }
+
+    DeliveryAccountManager& accountManager() { return accountManager_; }
+    const DeliveryAccountManager& accountManager() const { return accountManager_; }
+
+    void switchToCustomerPanel(int pageSize);
+    void switchToDeliveryDashboardPanel(const DeliveryPerson& dp);
+
 private:
     RestaurantData data_;                         ///< Declared first: the screen refers to it.
     Panel screen_;                                ///< The App: the root of the screen.
     RestaurantPanel* restaurantPanel_ = nullptr;  ///< Points to a child; owned by screen_.
+    DeliveryDashboardPanel* deliveryDashboardPanel_ = nullptr; ///< Points to a child; owned by screen_.
+    DeliveryAccountManager accountManager_;
+    int pageSize_;
 };
