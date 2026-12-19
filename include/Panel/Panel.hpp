@@ -1,3 +1,4 @@
+// Adapted from NTU HW5 FoodPanda Browser
 /**
  * @file Panel.h
  * @brief Renderable and Panel: the Composite design pattern for the screen.
@@ -30,37 +31,41 @@ inline constexpr int kInnerWidth = 60;
  */
 class Renderable {
 public:
-    virtual ~Renderable() = default;
-    /**
-     * @brief Writes this object to @p out.
-     * @param out The stream to write to; never write to std::cout directly.
-     */
-    virtual void render(std::ostream& out) const = 0;
+  virtual ~Renderable() = default;
+  /**
+   * @brief Writes this object to @p out.
+   * @param out The stream to write to; never write to std::cout directly.
+   */
+  virtual void render(std::ostream &out) const = 0;
 };
 
 /**
- * @brief A Renderable that holds other Renderable objects and draws them in order.
+ * @brief A Renderable that holds other Renderable objects and draws them in
+ * order.
  *
  * A child may be a component or another Panel, so panels form a tree.
  */
 class Panel : public Renderable {
 public:
-    /**
-     * @brief Takes ownership of @p child and appends it after the existing children.
-     * @param child A component or another Panel.
-     * @throws std::invalid_argument if @p child is null; the panel is unchanged.
-     */
-    void addComponent(std::unique_ptr<Renderable> child);
-    /**
-     * @brief The number of direct children.
-     * @return The count; children of nested panels are not counted.
-     */
-    std::size_t childCount() const;
-    /**
-     * @brief Renders every direct child in the order it was added.
-     * @param out The stream to write to. An empty panel writes nothing.
-     */
-    void render(std::ostream& out) const override;
+  /**
+   * @brief Takes ownership of @p child and appends it after the existing
+   * children.
+   * @param child A component or another Panel.
+   * @throws std::invalid_argument if @p child is null; the panel is unchanged.
+   */
+  void addComponent(std::unique_ptr<Renderable> child);
+  /**
+   * @brief The number of direct children.
+   * @return The count; children of nested panels are not counted.
+   */
+  std::size_t childCount() const;
+  /**
+   * @brief Renders every direct child in the order it was added.
+   * @param out The stream to write to. An empty panel writes nothing.
+   */
+  void render(std::ostream &out) const override;
+
 private:
-    std::vector<std::unique_ptr<Renderable>> children_;   ///< Owned children, in order.
+  std::vector<std::unique_ptr<Renderable>>
+      children_; ///< Owned children, in order.
 };
