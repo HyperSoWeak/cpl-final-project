@@ -119,3 +119,25 @@ TEST(BuyerTest, DietFilterCombosAddOnAndLoyalty) {
     EXPECT_EQ(loyalty.tier, LoyaltyTier::Bronze);
     (void)shops;
 }
+
+TEST(BuyerTest, ReviewRequiresCompletedOrderFeeSortAndWheel) {
+    const auto shops = makeSampleShops();
+    std::vector<ShopReview> reviews;
+    ShopReview outReview;
+    std::string errMsg;
+
+    Order pendingOrder{"O0001", "B0001", "S0001", 85, OrderStatus::PendingSeller, "2026-12-19 18:00", {}};
+    EXPECT_FALSE(addShopReview(reviews, {pendingOrder}, "S0001", "B0001", 5, "不錯", outReview, errMsg));
+
+    Order doneOrder{"O0002", "B0001", "S0001", 85, OrderStatus::Completed, "2026-12-19 18:05", {}};
+    EXPECT_TRUE(addShopReview(reviews, {doneOrder}, "S0001", "B0001", 5, "不錯", outReview, errMsg));
+    EXPECT_EQ(calculateShopAverageRating(reviews, "S0001"), 5.0);
+
+    const auto feeOpts = sortOpenShopsByDeliveryFee(shops, 30, 10, 3);
+    ASSERT_EQ(feeOpts.size(), 2u);
+    EXPECT_EQ(feeOpts[0].estimatedFee, 60);
+
+    Shop picked;
+    EXPECT_TRUE(pickRandomOpenShop(shops, picked, errMsg));
+    EXPECT_TRUE(picked.isOpen);
+}

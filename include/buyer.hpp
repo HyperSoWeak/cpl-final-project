@@ -250,7 +250,7 @@ AddOnRecommendation suggestItemsForThreshold(const Cart& cart,
                                              size_t maxSuggestions);
 
 // ==========================================
-// 其餘買家延伸功能：跨單欠款、每人預算、常點組合、外送費排序、評價、會員與點數
+// 其餘買家延伸功能：跨單欠款、每人預算、常點組合、外送費排序、評價、選擇困難轉盤、會員與點數
 // ==========================================
 
 struct CrossOrderDebtSummary {
@@ -323,9 +323,11 @@ bool applyFavoritePresetComboToCart(const BuyerPreferences& prefs,
 std::vector<ShopDeliveryFeeOption> sortOpenShopsByDeliveryFee(
     const std::vector<Shop>& shops,
     int baseFee,
-    int perFeePerItem);
+    int perFeePerItem,
+    int itemCount = 1);
 
 bool addShopReview(std::vector<ShopReview>& reviews,
+                   const std::vector<Order>& orders,
                    const std::string& shopId,
                    const std::string& buyerId,
                    int rating,
@@ -335,6 +337,11 @@ bool addShopReview(std::vector<ShopReview>& reviews,
 
 double calculateShopAverageRating(const std::vector<ShopReview>& reviews,
                                   const std::string& shopId);
+
+// #17 選擇困難轉盤：從營業中店家隨機抽選一家（純邏輯，終端機動畫由 UI 層負責）
+bool pickRandomOpenShop(const std::vector<Shop>& shops,
+                        Shop& outShop,
+                        std::string& errMsg);
 
 LoyaltyTier computeLoyaltyTier(long long cumulativeSpend);
 

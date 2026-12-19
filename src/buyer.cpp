@@ -7,6 +7,8 @@
 #include <ctime>
 #include <iomanip>
 #include <iterator>
+#include <limits>
+#include <random>
 #include <ranges>
 #include <sstream>
 #include <utility>
@@ -238,6 +240,11 @@ bool checkoutCart(const std::string& buyerId,
         oItem.note = cItem.note;
         computedTotal += static_cast<long long>(cItem.unitPrice) * static_cast<long long>(cItem.quantity);
         orderItems.push_back(oItem);
+    }
+
+    if (computedTotal > static_cast<long long>(std::numeric_limits<int>::max())) {
+        errMsg = "訂單總金額超出系統上限，無法結帳。";
+        return false;
     }
 
     std::vector<std::string> existingOrderIds;
@@ -668,6 +675,11 @@ CartDietSummary evaluateCartDietAndNutrition(const Cart& cart,
             " kcal，超過設定上限 " + std::to_string(calorieWarningLimit) + " kcal。");
     }
 
+    if (!summary.warningMessages.empty()) {
+        summary.warningMessages.push_back(
+            "免責提醒：飲食與過敏原資訊僅依店家標示呈現，無法保證無交叉接觸。");
+    }
+
     return summary;
 }
 
@@ -786,7 +798,7 @@ AddOnRecommendation suggestItemsForThreshold(const Cart& cart,
 }
 
 // ==========================================
-// 補齊其餘買家功能：跨單欠款、每人預算、常點組合、外送費排序、評價商店、會員等級與點數
+// 補齊其餘買家功能：跨單欠款、每人預算、常點組合、外送費排序、評價商店、選擇困難轉盤、會員等級與點數
 // ==========================================
 
 // #7 跨多筆團體訂單累計欠款
@@ -913,13 +925,22 @@ bool applyFavoritePresetComboToCart(const BuyerPreferences& prefs,
 std::vector<ShopDeliveryFeeOption> sortOpenShopsByDeliveryFee(
     const std::vector<Shop>& shops,
     int baseFee,
-    int perFeePerItem) {
+    int perFeePerItem,
+    int itemCount) {
     std::vector<ShopDeliveryFeeOption> options;
+    const int safeBase = std::max(0, baseFee);
+    const int safePerItem = std::max(0, perFeePerItem);
+    const int safeCount = std::max(0, itemCount);
     for (const auto& s : shops) {
         if (!s.isOpen) {
             continue;
         }
-        const int fee = std::max(0, baseFee) + std::max(0, perFeePerItem);
+        const long long totalFee =
+            static_cast<long long>(safeBase) +
+            static_cast<long long>(safePerItem) * static_cast<long long>(safeCount);
+        const int fee = totalFee > static_cast<long long>(std::numeric_limits<int>::max())
+                            ? std::numeric_limits<int>::max()
+                            : static_cast<int>(totalFee);
         options.push_back(ShopDeliveryFeeOption{s, fee});
     }
     std::sort(options.begin(), options.end(),
@@ -932,8 +953,9 @@ std::vector<ShopDeliveryFeeOption> sortOpenShopsByDeliveryFee(
     return options;
 }
 
-// #16 評價商店（買家新增評論；不替真實店家編假評論）
+// #16 評價商店（買家新增評論；僅限已完成訂單，不替真實店家編假評論）
 bool addShopReview(std::vector<ShopReview>& reviews,
+                   const std::vector<Order>& orders,
                    const std::string& shopId,
                    const std::string& buyerId,
                    int rating,
@@ -947,6 +969,16 @@ bool addShopReview(std::vector<ShopReview>& reviews,
     }
     if (rating < 1 || rating > 5) {
         errMsg = "評價星等必須介於 1 到 5 之間。";
+        return false;
+    }
+
+    const bool hasCompletedOrder = std::ranges::any_of(orders, [&](const Order& o) {
+        return o.buyerId == buyerId &&
+               o.shopId == shopId &&
+               o.status == OrderStatus::Completed;
+    });
+    if (!hasCompletedOrder) {
+        errMsg = "僅限在該店有已完成訂單的買家進行評價。";
         return false;
     }
 
@@ -976,6 +1008,22 @@ double calculateShopAverageRating(const std::vector<ShopReview>& reviews,
         return 0.0;
     }
     return static_cast<double>(sum) / static_cast<double>(count);
+}
+
+// #17 選擇困難轉盤：從營業中店家隨機抽選一家（純邏輯，終端機動畫由 UI 層負責）
+bool pickRandomOpenShop(const std::vector<Shop>& shops,
+                        Shop& outShop,
+                        std::string& errMsg) {
+    errMsg.clear();
+    const auto openShops = getOpenShops(shops);
+    if (openShops.empty()) {
+        errMsg = "目前沒有營業中的店家可供抽選。";
+        return false;
+    }
+    static std::mt19937 rng{std::random_device{}()};
+    std::uniform_int_distribution<size_t> dist(0, openShops.size() - 1);
+    outShop = openShops[dist(rng)];
+    return true;
 }
 
 // #18 會員等級與外送費減免（依累積消費分級：Bronze < 1000 / Silver >= 1000 / Gold >= 3000）
