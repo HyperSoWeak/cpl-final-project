@@ -58,6 +58,12 @@ TEST(BuyerTest, P0BrowseCartAndCheckout) {
     EXPECT_TRUE(checkoutCart("B0001", cart, orders, deliveries, order, errMsg));
     EXPECT_TRUE(cart.empty());
     EXPECT_EQ(order.orderId, "O0001");
+    ASSERT_EQ(orders.size(), 1u);
+    ASSERT_EQ(deliveries.size(), 1u);
+    EXPECT_EQ(orders[0].status, OrderStatus::PendingSeller);
+    EXPECT_EQ(deliveries[0].orderId, order.orderId);
+    EXPECT_TRUE(deliveries[0].driverId.empty());
+    EXPECT_EQ(deliveries[0].deliveryStatus, DeliveryStatus::Assigned);
     EXPECT_EQ(getOrdersByBuyer(orders, "B0001").size(), 1u);
 }
 
@@ -120,6 +126,31 @@ TEST(BuyerTest, DietFilterCombosAddOnAndLoyalty) {
     (void)shops;
 }
 
+TEST(BuyerTest, RedeemPointsRejectsInvalidCases) {
+    BuyerLoyaltyAccount account{"B0001", 0, 100, LoyaltyTier::Bronze};
+    std::string errMsg;
+    int discount = -1;
+
+    EXPECT_FALSE(redeemPointsForOrder(account, 10, 0, discount, errMsg));
+    EXPECT_EQ(discount, 0);
+    EXPECT_EQ(account.pointsBalance, 100);
+    EXPECT_FALSE(errMsg.empty());
+
+    errMsg.clear();
+    EXPECT_FALSE(redeemPointsForOrder(account, 0, 200, discount, errMsg));
+    EXPECT_EQ(account.pointsBalance, 100);
+
+    errMsg.clear();
+    EXPECT_FALSE(redeemPointsForOrder(account, 200, 500, discount, errMsg));
+    EXPECT_EQ(account.pointsBalance, 100);
+
+    errMsg.clear();
+    discount = 0;
+    EXPECT_TRUE(redeemPointsForOrder(account, 50, 500, discount, errMsg));
+    EXPECT_EQ(discount, 50);
+    EXPECT_EQ(account.pointsBalance, 50);
+}
+
 TEST(BuyerTest, ReviewRequiresCompletedOrderFeeSortAndWheel) {
     const auto shops = makeSampleShops();
     std::vector<ShopReview> reviews;
@@ -140,4 +171,12 @@ TEST(BuyerTest, ReviewRequiresCompletedOrderFeeSortAndWheel) {
     Shop picked;
     EXPECT_TRUE(pickRandomOpenShop(shops, picked, errMsg));
     EXPECT_TRUE(picked.isOpen);
+
+    std::vector<Shop> closedOnly = {
+        {"S0099", "U0011", "休息中", "台北市", false}
+    };
+    Shop none;
+    std::string wheelErr;
+    EXPECT_FALSE(pickRandomOpenShop(closedOnly, none, wheelErr));
+    EXPECT_FALSE(wheelErr.empty());
 }

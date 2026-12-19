@@ -80,8 +80,11 @@ int Cart::totalPrice() const {
     for (const auto& item : items) {
         sum += static_cast<long long>(item.unitPrice) * static_cast<long long>(item.quantity);
     }
-    if (sum < 0) {
+    if (sum <= 0) {
         return 0;
+    }
+    if (sum > static_cast<long long>(std::numeric_limits<int>::max())) {
+        return std::numeric_limits<int>::max();
     }
     return static_cast<int>(sum);
 }
@@ -272,6 +275,9 @@ bool checkoutCart(const std::string& buyerId,
     newDelivery.deliveryId = generateNextPrefixedId("D", existingDeliveryIds);
     newDelivery.orderId = newOrder.orderId;
     newDelivery.driverId.clear();
+    // NOTE: common.hpp 目前未定義「尚未指派外送員」的獨立狀態；此處先沿用 Assigned，
+    // 但 driverId 必須保持空字串，表示尚未有外送員接單（避免與「已接單」語意混淆）。
+    // 待 seller/driver/storage 串接時，請與組員確認是否補 DeliveryStatus::Unassigned。
     newDelivery.deliveryStatus = DeliveryStatus::Assigned;
 
     orders.push_back(newOrder);
@@ -1070,12 +1076,20 @@ bool redeemPointsForOrder(BuyerLoyaltyAccount& account,
         errMsg = "折抵點數必須大於 0。";
         return false;
     }
+    if (orderSubtotal <= 0) {
+        errMsg = "訂單金額必須大於 0 才能折抵點數。";
+        return false;
+    }
     if (pointsToUse > account.pointsBalance) {
         errMsg = "可用點數不足。";
         return false;
     }
     const int maxRedeemable = std::max(0, orderSubtotal);
     discountAmount = std::min(pointsToUse, maxRedeemable);
+    if (discountAmount <= 0) {
+        errMsg = "本次訂單金額不可折抵點數。";
+        return false;
+    }
     account.pointsBalance -= discountAmount;
     return true;
 }
