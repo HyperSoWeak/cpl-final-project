@@ -6,7 +6,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_TESTS "Build GoogleTest unit tests (requires GTest installed)" ON)
-option(BUILD_EXAMPLES "Build standalone examples in examples/" OFF)
 
 if(MSVC)
     add_compile_options(/W4 /utf-8)
@@ -21,13 +20,6 @@ list(REMOVE_ITEM LIB_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 
 add_executable(app "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" ${LIB_SOURCES})
 target_include_directories(app PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-
-# Optional standalone examples (not linked into app)
-if(BUILD_EXAMPLES)
-    add_executable(example_ansi_menu examples/ansi_menu.cpp)
-    add_executable(example_file_storage examples/file_storage.cpp)
-    add_executable(example_tui_order examples/tui_order.cpp)
-endif()
 
 # Optional unit tests (gtest is ONLY allowed for test binaries)
 if(BUILD_TESTS)

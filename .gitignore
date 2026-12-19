@@ -15,3 +15,10 @@ bin/
 .cache/
 compile_commands.json
 .DS_Store
+
+# Personal coding agent settings (keep your own prompts out of the shared repo)
+CLAUDE.local.md
+AGENTS.local.md
+.claude/settings.local.json
+.cursor/
+.codex/
