@@ -48,12 +48,17 @@ std::vector<Product> getAvailableProductsByShop(const std::vector<Product>& prod
 bool addToCart(Cart& cart, const Product& product, int quantity, const std::string& note, std::string& errMsg);
 
 // 修改購物車內指定商品的數量：
-// - 若 newQuantity <= 0，可直接移除該商品（或視為無效輸入，依實作統一並於 errMsg 說明）
+// - 若 newQuantity <= 0，直接移除該商品
 // - 若找不到 productId，回傳 false 並設定 errMsg
+// - 不帶 note 的版本：若同一 productId 有多筆不同備註，回傳 false 並要求指定備註
+// - 帶 note 的版本：只修改 productId 與 note 皆相符的那一筆
 bool updateCartQuantity(Cart& cart, const std::string& productId, int newQuantity, std::string& errMsg);
+bool updateCartQuantity(Cart& cart, const std::string& productId, const std::string& note, int newQuantity, std::string& errMsg);
 
 // 從購物車移除指定商品；若購物車因此清空，需同時重設 cart.shopId = ""
+// - 備註比對規則同 updateCartQuantity
 bool removeFromCart(Cart& cart, const std::string& productId, std::string& errMsg);
+bool removeFromCart(Cart& cart, const std::string& productId, const std::string& note, std::string& errMsg);
 
 // 清空購物車並重設 cart.shopId = ""
 void clearCart(Cart& cart);

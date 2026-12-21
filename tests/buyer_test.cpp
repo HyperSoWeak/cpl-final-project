@@ -2,6 +2,7 @@
 #include "buyer.hpp"
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -179,4 +180,66 @@ TEST(BuyerTest, ReviewRequiresCompletedOrderFeeSortAndWheel) {
     std::string wheelErr;
     EXPECT_FALSE(pickRandomOpenShop(closedOnly, none, wheelErr));
     EXPECT_FALSE(wheelErr.empty());
+}
+TEST(BuyerTest, CartLinesWithDifferentNotesAreUpdatedSeparately) {
+    const auto products = makeSampleProducts();
+    Cart cart;
+    std::string errMsg;
+    ASSERT_TRUE(addToCart(cart, products[0], 1, "加辣", errMsg));
+    ASSERT_TRUE(addToCart(cart, products[0], 1, "不辣", errMsg));
+
+    EXPECT_FALSE(updateCartQuantity(cart, "P0001", 3, errMsg));
+    EXPECT_FALSE(errMsg.empty());
+    EXPECT_FALSE(removeFromCart(cart, "P0001", errMsg));
+    ASSERT_EQ(cart.items.size(), 2u);
+
+    EXPECT_TRUE(updateCartQuantity(cart, "P0001", "不辣", 3, errMsg));
+    EXPECT_EQ(cart.items[0].quantity, 1);
+    EXPECT_EQ(cart.items[1].quantity, 3);
+    EXPECT_FALSE(updateCartQuantity(cart, "P0001", "少冰", 2, errMsg));
+
+    EXPECT_TRUE(removeFromCart(cart, "P0001", "加辣", errMsg));
+    ASSERT_EQ(cart.items.size(), 1u);
+    EXPECT_EQ(cart.items[0].note, "不辣");
+    EXPECT_TRUE(updateCartQuantity(cart, "P0001", 0, errMsg));
+    EXPECT_TRUE(cart.empty());
+    EXPECT_TRUE(cart.shopId.empty());
+}
+
+TEST(BuyerTest, QuantityAndTotalsDoNotOverflow) {
+    const auto shops = makeSampleShops();
+    const auto products = makeSampleProducts();
+    const int maxInt = std::numeric_limits<int>::max();
+    std::string errMsg;
+
+    Cart cart;
+    ASSERT_TRUE(addToCart(cart, products[0], maxInt, "", errMsg));
+    EXPECT_FALSE(addToCart(cart, products[0], 1, "", errMsg));
+    EXPECT_EQ(cart.items[0].quantity, maxInt);
+    EXPECT_EQ(cart.totalPrice(), maxInt);
+
+    GroupOrder group;
+    ASSERT_TRUE(createGroupOrder("B0001", shops[0], group, errMsg));
+    ASSERT_TRUE(addItemToGroupOrder(group, "B0001", products[0], maxInt, "", errMsg));
+    EXPECT_FALSE(addItemToGroupOrder(group, "B0001", products[0], 1, "", errMsg));
+    ASSERT_TRUE(addItemToGroupOrder(group, "B0002", products[0], maxInt, "x", errMsg));
+    EXPECT_EQ(group.members[0].subtotal(), maxInt);
+    EXPECT_EQ(group.totalAmount(), maxInt);
+}
+
+TEST(BuyerTest, OneReviewPerCompletedOrder) {
+    std::vector<ShopReview> reviews;
+    ShopReview outReview;
+    std::string errMsg;
+    std::vector<Order> orders = {
+        {"O0001", "B0001", "S0001", 85, OrderStatus::Completed, "2026-12-19 18:05", {}}
+    };
+
+    EXPECT_TRUE(addShopReview(reviews, orders, "S0001", "B0001", 5, "好吃", outReview, errMsg));
+    EXPECT_FALSE(addShopReview(reviews, orders, "S0001", "B0001", 5, "再刷一次", outReview, errMsg));
+    EXPECT_EQ(reviews.size(), 1u);
+
+    orders.push_back({"O0002", "B0001", "S0001", 85, OrderStatus::Completed, "2026-12-20 12:00", {}});
+    EXPECT_TRUE(addShopReview(reviews, orders, "S0001", "B0001", 3, "普通", outReview, errMsg));
+    EXPECT_EQ(calculateShopAverageRating(reviews, "S0001"), 4.0);
 }
