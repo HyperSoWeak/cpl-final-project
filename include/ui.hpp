@@ -42,6 +42,16 @@ void runSellerMenu(User& currentUser,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries);
 
+// 從 data/raw/*.csv 載入展示用店家與商品（若找不到檔案則回傳內建預設菜單）
+bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts);
+
+// 系統主選單迴圈（串接買家／賣家／外送員模式、登入與註冊，共用同一份即時訂單與商品資料）
+void runMainMenu(std::vector<User>& users,
+                 std::vector<Shop>& shops,
+                 std::vector<Product>& products,
+                 std::vector<Order>& orders,
+                 std::vector<Delivery>& deliveries);
+
 // 外送員主選單迴圈（查看可接訂單、接單、更新配送狀態、查看歷史配送）
 void runDriverMenu(User& currentUser,
                    const std::vector<Shop>& shops,
