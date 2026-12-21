@@ -29,6 +29,91 @@ std::string currentTimestamp() {
     return oss.str();
 }
 
+int clampToInt(long long value) {
+    if (value <= 0) {
+        return 0;
+    }
+    if (value > static_cast<long long>(std::numeric_limits<int>::max())) {
+        return std::numeric_limits<int>::max();
+    }
+    return static_cast<int>(value);
+}
+
+// Rejects additions that would overflow CartItem::quantity (int).
+bool quantityWouldOverflow(int current, int added) {
+    return current > std::numeric_limits<int>::max() - added;
+}
+
+// Finds a cart line by productId. With note == nullptr the match must be unique,
+// so a product added twice with different notes cannot be changed by mistake.
+std::vector<CartItem>::iterator findCartLine(Cart& cart,
+                                             const std::string& productId,
+                                             const std::string* note,
+                                             std::string& errMsg) {
+    if (note != nullptr) {
+        auto it = std::ranges::find_if(cart.items, [&](const CartItem& item) {
+            return item.productId == productId && item.note == *note;
+        });
+        if (it == cart.items.end()) {
+            errMsg = "購物車中找不到指定的商品（" + productId + "，備註：「" + *note + "」）。";
+        }
+        return it;
+    }
+
+    auto it = std::ranges::find(cart.items, productId, &CartItem::productId);
+    if (it == cart.items.end()) {
+        errMsg = "購物車中找不到指定的商品（" + productId + "）。";
+        return it;
+    }
+    if (std::ranges::count(cart.items, productId, &CartItem::productId) > 1) {
+        errMsg = "購物車中有多筆不同備註的「" + it->productName + "」，請指定備註。";
+        return cart.items.end();
+    }
+    return it;
+}
+
+bool updateCartLine(Cart& cart,
+                    const std::string& productId,
+                    const std::string* note,
+                    int newQuantity,
+                    std::string& errMsg) {
+    errMsg.clear();
+
+    auto it = findCartLine(cart, productId, note, errMsg);
+    if (it == cart.items.end()) {
+        return false;
+    }
+
+    if (newQuantity <= 0) {
+        cart.items.erase(it);
+        if (cart.items.empty()) {
+            cart.shopId.clear();
+        }
+        return true;
+    }
+
+    it->quantity = newQuantity;
+    return true;
+}
+
+bool removeCartLine(Cart& cart,
+                    const std::string& productId,
+                    const std::string* note,
+                    std::string& errMsg) {
+    errMsg.clear();
+
+    auto it = findCartLine(cart, productId, note, errMsg);
+    if (it == cart.items.end()) {
+        return false;
+    }
+
+    cart.items.erase(it);
+    if (cart.items.empty()) {
+        cart.shopId.clear();
+    }
+    return true;
+}
+
 std::string generateNextPrefixedId(const std::string& prefix,
                                    const std::vector<std::string>& ids) {
     int maxNum = 0;
@@ -80,13 +165,7 @@ int Cart::totalPrice() const {
     for (const auto& item : items) {
         sum += static_cast<long long>(item.unitPrice) * static_cast<long long>(item.quantity);
     }
-    if (sum <= 0) {
-        return 0;
-    }
-    if (sum > static_cast<long long>(std::numeric_limits<int>::max())) {
-        return std::numeric_limits<int>::max();
-    }
-    return static_cast<int>(sum);
+    return clampToInt(sum);
 }
 
 std::vector<Shop> getOpenShops(const std::vector<Shop>& shops) {
@@ -141,6 +220,10 @@ bool addToCart(Cart& cart,
 
     for (auto& item : cart.items) {
         if (item.productId == product.productId && item.note == note) {
+            if (quantityWouldOverflow(item.quantity, quantity)) {
+                errMsg = "購買數量過大，無法加入購物車。";
+                return false;
+            }
             item.quantity += quantity;
             return true;
         }
@@ -160,42 +243,28 @@ bool updateCartQuantity(Cart& cart,
                         const std::string& productId,
                         int newQuantity,
                         std::string& errMsg) {
-    errMsg.clear();
+    return updateCartLine(cart, productId, nullptr, newQuantity, errMsg);
+}
 
-    auto it = std::ranges::find(cart.items, productId, &CartItem::productId);
-    if (it == cart.items.end()) {
-        errMsg = "購物車中找不到指定的商品（" + productId + "）。";
-        return false;
-    }
-
-    if (newQuantity <= 0) {
-        cart.items.erase(it);
-        if (cart.items.empty()) {
-            cart.shopId.clear();
-        }
-        return true;
-    }
-
-    it->quantity = newQuantity;
-    return true;
+bool updateCartQuantity(Cart& cart,
+                        const std::string& productId,
+                        const std::string& note,
+                        int newQuantity,
+                        std::string& errMsg) {
+    return updateCartLine(cart, productId, &note, newQuantity, errMsg);
 }
 
 bool removeFromCart(Cart& cart,
                     const std::string& productId,
                     std::string& errMsg) {
-    errMsg.clear();
+    return removeCartLine(cart, productId, nullptr, errMsg);
+}
 
-    auto it = std::ranges::find(cart.items, productId, &CartItem::productId);
-    if (it == cart.items.end()) {
-        errMsg = "購物車中找不到要移除的商品（" + productId + "）。";
-        return false;
-    }
-
-    cart.items.erase(it);
-    if (cart.items.empty()) {
-        cart.shopId.clear();
-    }
-    return true;
+bool removeFromCart(Cart& cart,
+                    const std::string& productId,
+                    const std::string& note,
+                    std::string& errMsg) {
+    return removeCartLine(cart, productId, &note, errMsg);
 }
 
 void clearCart(Cart& cart) {
@@ -308,7 +377,7 @@ int GroupOrderMember::subtotal() const {
     for (const auto& item : items) {
         sum += static_cast<long long>(item.unitPrice) * static_cast<long long>(item.quantity);
     }
-    return sum > 0 ? static_cast<int>(sum) : 0;
+    return clampToInt(sum);
 }
 
 int GroupOrder::totalAmount() const {
@@ -316,7 +385,7 @@ int GroupOrder::totalAmount() const {
     for (const auto& m : members) {
         total += static_cast<long long>(m.subtotal());
     }
-    return total > 0 ? static_cast<int>(total) : 0;
+    return clampToInt(total);
 }
 
 bool createGroupOrder(const std::string& hostBuyerId,
@@ -369,6 +438,10 @@ bool addItemToGroupOrder(GroupOrder& groupOrder,
 
     for (auto& item : memberIt->items) {
         if (item.productId == product.productId && item.note == note) {
+            if (quantityWouldOverflow(item.quantity, quantity)) {
+                errMsg = "購買數量過大，無法加入團體訂單。";
+                return false;
+            }
             item.quantity += quantity;
             return true;
         }
@@ -649,7 +722,9 @@ CartDietSummary evaluateCartDietAndNutrition(const Cart& cart,
         }
 
         if (infoIt->caloriesKcal >= 0) {
-            summary.totalKnownCalories += infoIt->caloriesKcal * item.quantity;
+            summary.totalKnownCalories = clampToInt(
+                static_cast<long long>(summary.totalKnownCalories) +
+                static_cast<long long>(infoIt->caloriesKcal) * static_cast<long long>(item.quantity));
         } else {
             summary.unknownCalorieItemCount += item.quantity;
         }
@@ -978,13 +1053,21 @@ bool addShopReview(std::vector<ShopReview>& reviews,
         return false;
     }
 
-    const bool hasCompletedOrder = std::ranges::any_of(orders, [&](const Order& o) {
+    const auto completedOrderCount = std::ranges::count_if(orders, [&](const Order& o) {
         return o.buyerId == buyerId &&
                o.shopId == shopId &&
                o.status == OrderStatus::Completed;
     });
-    if (!hasCompletedOrder) {
+    if (completedOrderCount == 0) {
         errMsg = "僅限在該店有已完成訂單的買家進行評價。";
+        return false;
+    }
+    // One review per completed order, so a single order cannot inflate the rating.
+    const auto existingReviewCount = std::ranges::count_if(reviews, [&](const ShopReview& r) {
+        return r.buyerId == buyerId && r.shopId == shopId;
+    });
+    if (existingReviewCount >= completedOrderCount) {
+        errMsg = "每筆已完成訂單只能評價一次。";
         return false;
     }
 
@@ -1084,12 +1167,7 @@ bool redeemPointsForOrder(BuyerLoyaltyAccount& account,
         errMsg = "可用點數不足。";
         return false;
     }
-    const int maxRedeemable = std::max(0, orderSubtotal);
-    discountAmount = std::min(pointsToUse, maxRedeemable);
-    if (discountAmount <= 0) {
-        errMsg = "本次訂單金額不可折抵點數。";
-        return false;
-    }
+    discountAmount = std::min(pointsToUse, orderSubtotal);
     account.pointsBalance -= discountAmount;
     return true;
 }
@@ -1107,7 +1185,7 @@ void refundPointsOnCancelledOrder(BuyerLoyaltyAccount& account,
         static_cast<long long>(account.pointsBalance) +
         static_cast<long long>(std::max(0, redeemedPointsToRefund)) -
         static_cast<long long>(std::max(0, earnedPointsToRevoke));
-    account.pointsBalance = static_cast<int>(std::max(0LL, nextBalance));
+    account.pointsBalance = clampToInt(nextBalance);
 }
 
 void refundPointsOnCancelledOrder(BuyerLoyaltyAccount& account,
