@@ -1,3 +1,4 @@
+// Adapted from HW5 FoodPanda
 #include "GetRestaurantData.hpp"
 #include <fstream>
 #include <stdexcept>

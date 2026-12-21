@@ -1,3 +1,4 @@
+// Adapted from HW5 FoodPanda
 #include "Panel/Component/CenteredText.hpp"
 #include <string>
 

@@ -1,3 +1,4 @@
+// Adapted from HW5 FoodPanda
 #include "Panel/Component/StatusBar.hpp"
 
 // The placeholder (void) cast only makes this skeleton compile.

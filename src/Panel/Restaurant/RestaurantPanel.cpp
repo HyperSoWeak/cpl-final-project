@@ -1,3 +1,4 @@
+// Adapted from HW5 FoodPanda
 #include "Panel/Restaurant/RestaurantPanel.hpp"
 #include "Panel/Component/StatusBar.hpp"
 #include "Panel/Component/Title.hpp"
