@@ -1,0 +1,76 @@
+#include "storage.hpp"
+
+#include <gtest/gtest.h>
+
+#include <fstream>
+
+using namespace cpl::food;
+
+namespace {
+
+StoragePaths tempPaths() {
+    const auto dir = std::filesystem::temp_directory_path() / "cpl_storage_test";
+    std::filesystem::remove_all(dir);
+    return {dir / "users.txt", dir / "shops.txt", dir / "products.txt", dir / "orders.txt"};
+}
+
+} // namespace
+
+TEST(StorageFileTest, MissingFileLoadsEmpty) {
+    const Storage storage(tempPaths());
+    std::vector<User> users;
+    std::string err;
+    EXPECT_TRUE(storage.loadUsers(users, err));
+    EXPECT_TRUE(users.empty());
+}
+
+TEST(StorageFileTest, RoundTripAndOverwrite) {
+    const Storage storage(tempPaths());
+    std::string err;
+    const std::string odd = "a|b;c^d\\e\nf";
+
+    std::vector<User> users;
+    ASSERT_TRUE(storage.saveUsers({{"U0001", "old", "x", Role::Buyer}}, err));
+    ASSERT_TRUE(storage.saveUsers({{"U0002", odd, "", Role::Driver}}, err));
+    ASSERT_TRUE(storage.loadUsers(users, err)) << err;
+    ASSERT_EQ(users.size(), 1u);
+    EXPECT_EQ(users[0].username, odd);
+    EXPECT_EQ(users[0].role, Role::Driver);
+
+    std::vector<Shop> shops;
+    ASSERT_TRUE(storage.saveShops({{"S0001", "U0002", "牛肉麵", odd, false}}, err));
+    ASSERT_TRUE(storage.loadShops(shops, err)) << err;
+    EXPECT_EQ(shops.at(0).address, odd);
+    EXPECT_FALSE(shops.at(0).isOpen);
+
+    std::vector<Product> products;
+    ASSERT_TRUE(storage.saveProducts({{"P0001", "S0001", odd, 150, true}}, err));
+    ASSERT_TRUE(storage.loadProducts(products, err)) << err;
+    EXPECT_EQ(products.at(0).name, odd);
+    EXPECT_EQ(products.at(0).price, 150);
+
+    Order first{"O0001", "U0001", "S0001", 300, OrderStatus::AcceptedByDriver, "2026-12-07 21:00",
+                {{"P0001", odd, 2, 150, odd}, {"P0002", "湯", 1, 0, ""}}};
+    Order second{"O0002", "U0001", "S0001", 0, OrderStatus::PendingSeller, "", {}};
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    ASSERT_TRUE(storage.saveOrders({first, second}, {{"D0001", "O0001", "", DeliveryStatus::Assigned}}, err));
+    ASSERT_TRUE(storage.loadOrders(orders, deliveries, err)) << err;
+    ASSERT_EQ(orders.size(), 2u);
+    ASSERT_EQ(orders[0].items.size(), 2u);
+    EXPECT_EQ(orders[0].items[0].note, odd);
+    EXPECT_TRUE(orders[1].items.empty());
+    ASSERT_EQ(deliveries.size(), 1u);
+    EXPECT_EQ(deliveries[0].orderId, "O0001");
+}
+
+TEST(StorageFileTest, CorruptLineFails) {
+    const auto paths = tempPaths();
+    const Storage storage(paths);
+    ASSERT_TRUE(storage.ensureDataDir());
+    std::ofstream(paths.productsFile) << "P0001|S0001|x|abc|1\n";
+    std::vector<Product> products;
+    std::string err;
+    EXPECT_FALSE(storage.loadProducts(products, err));
+    EXPECT_FALSE(err.empty());
+}
