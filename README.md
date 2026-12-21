@@ -118,3 +118,4 @@ git switch examples     # 看完切回來：git switch main
 - [ ] 不連網、不呼叫外部服務或本地資料庫，可完全斷網執行
 - [ ] 僅使用終端機文字介面（可用 ANSI escape sequences）與檔案儲存資料
 - [ ] 所有原始碼使用 UTF-8 編碼、路徑使用 `std::filesystem::path`
+哈哈
