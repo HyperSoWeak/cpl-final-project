@@ -24,6 +24,8 @@ TEST(StorageTest, NextIdUsesHighestNumericSuffix) {
     EXPECT_EQ(Storage::nextId("O", {}), "O0001");
     EXPECT_EQ(Storage::nextId("O", {"O0001", "O0002"}), "O0003");
     EXPECT_EQ(Storage::nextId("P", {"P0009", "P0003", "S0100", "Pxyz", "P", "P12a"}), "P0010");
+    // Must not overflow int at the top of the range.
+    EXPECT_EQ(Storage::nextId("P", {"P2147483647"}), "P2147483648");
 }
 
 TEST(SellerTest, ShopOpenAndProductManagement) {
