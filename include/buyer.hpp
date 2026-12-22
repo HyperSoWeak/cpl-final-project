@@ -77,6 +77,36 @@ bool checkoutCart(const std::string& buyerId,
 // 查詢指定買家的所有歷史與進行中訂單（buyerId 相符）
 std::vector<Order> getOrdersByBuyer(const std::vector<Order>& orders, const std::string& buyerId);
 
+// 買家取消尚未被賣家接單（PendingSeller）的訂單，並同步將外送紀錄標記為 Cancelled
+bool cancelBuyerOrder(const std::string& buyerId,
+                      Order& order,
+                      Delivery& delivery,
+                      std::string& errMsg);
+
+// 買家個人訂單統計資訊
+struct BuyerOrderStats {
+    int totalOrders = 0;
+    int activeOrders = 0;
+    int completedOrders = 0;
+    int cancelledOrders = 0;
+    long long totalSpend = 0;   // 非取消訂單的總消費金額
+    std::string favoriteShopId; // 非取消訂單中下單次數最多的店家 ID（無則為空字串）
+};
+
+BuyerOrderStats summarizeBuyerOrders(const std::vector<Order>& orders,
+                                     const std::string& buyerId);
+
+// 商品排序方式
+enum class ProductSortOrder {
+    PriceAsc,
+    PriceDesc,
+    NameAsc
+};
+
+// 依指定順序排序商品（同順位以 productId 遞增確保結果穩定可預測）
+std::vector<Product> sortProducts(const std::vector<Product>& products,
+                                  ProductSortOrder order);
+
 // ==========================================
 // P1：簡化版團體訂餐與自動分帳計算
 // ==========================================

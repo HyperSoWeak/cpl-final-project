@@ -22,10 +22,12 @@ int main(int argc, char* argv[]) {
     std::vector<Delivery> deliveries;
     std::map<std::string, BuyerPreferences> buyerPreferences;
 
+    std::vector<std::string> legacyShops;
+    std::vector<std::string> legacyProducts;
     std::string error;
     if (!storage.loadUsers(users, error) ||
-        !storage.loadShops(shops, error) ||
-        !storage.loadProducts(products, error) ||
+        !storage.loadShops(shops, error, &legacyShops) ||
+        !storage.loadProducts(products, error, &legacyProducts) ||
         !storage.loadOrders(orders, deliveries, error)) {
         std::cerr << "載入資料失敗：" << error << '\n';
         return 1;
@@ -55,7 +57,7 @@ int main(int argc, char* argv[]) {
         };
     }
 
-    if (seedShops || seedProducts) {
+    if (seedShops || seedProducts || !legacyShops.empty() || !legacyProducts.empty()) {
         const std::filesystem::path exePath = argc > 0 ? argv[0] : "";
         std::vector<Shop> seedShopList;
         std::vector<Product> seedProductList;
@@ -72,7 +74,32 @@ int main(int argc, char* argv[]) {
             products = std::move(seedProductList);
         }
         if (seedShops) {
-            shops = std::move(seedShopList);
+            shops = seedShopList;
+        } else {
+            for (const auto& id : legacyShops) {
+                const auto shop = std::ranges::find(shops, id, &Shop::shopId);
+                const auto seed = std::ranges::find(seedShopList, id, &Shop::shopId);
+                if (seed != seedShopList.end() && seed->name == shop->name) {
+                    shop->category = seed->category;
+                }
+            }
+        }
+
+        // Recover metadata only for catalog items that still match the seed.
+        for (const auto& id : legacyProducts) {
+            const auto product = std::ranges::find(products, id, &Product::productId);
+            const auto seed = std::ranges::find(seedProductList, id, &Product::productId);
+            if (seed == seedProductList.end() || seed->shopId != product->shopId || seed->name != product->name) {
+                continue;
+            }
+            const auto shop = std::ranges::find(shops, product->shopId, &Shop::shopId);
+            const auto seedShop = std::ranges::find(seedShopList, product->shopId, &Shop::shopId);
+            if (shop != shops.end() && seedShop != seedShopList.end() && seedShop->name == shop->name) {
+                product->category = seed->category;
+                product->isVegetarian = seed->isVegetarian;
+                product->spicyLevel = seed->spicyLevel;
+                product->allergens = seed->allergens;
+            }
         }
     }
 

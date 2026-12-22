@@ -53,11 +53,13 @@ public:
     bool saveUsers(const std::vector<User>& users, std::string& errMsg) const;
 
     // 讀取與寫入店家資料
-    bool loadShops(std::vector<Shop>& outShops, std::string& errMsg) const;
+    bool loadShops(std::vector<Shop>& outShops, std::string& errMsg,
+                   std::vector<std::string>* legacyIds = nullptr) const;
     bool saveShops(const std::vector<Shop>& shops, std::string& errMsg) const;
 
     // 讀取與寫入商品資料
-    bool loadProducts(std::vector<Product>& outProducts, std::string& errMsg) const;
+    bool loadProducts(std::vector<Product>& outProducts, std::string& errMsg,
+                      std::vector<std::string>* legacyIds = nullptr) const;
     bool saveProducts(const std::vector<Product>& products, std::string& errMsg) const;
 
     // 讀取與寫入訂單及外送紀錄（確保跨角色登入後能看到同一筆訂單的最新狀態）

@@ -246,7 +246,9 @@ bool Storage::saveUsers(const std::vector<User>& users, std::string& errMsg) con
     return writeFile(paths_.usersFile, content, errMsg);
 }
 
-bool Storage::loadShops(std::vector<Shop>& outShops, std::string& errMsg) const {
+bool Storage::loadShops(std::vector<Shop>& outShops, std::string& errMsg,
+                       std::vector<std::string>* legacyIds) const {
+    std::vector<std::string> legacy;
     std::vector<Shop> shops;
     const bool ok = readLines(paths_.shopsFile, errMsg, [&](const std::vector<std::string>& f) {
         Shop s;
@@ -259,11 +261,16 @@ bool Storage::loadShops(std::vector<Shop>& outShops, std::string& errMsg) const 
         s.address = unescape(f[3]);
         if (f.size() == 6) {
             s.category = unescape(f[5]);
+        } else if (legacyIds) {
+            legacy.push_back(s.shopId);
         }
         shops.push_back(std::move(s));
         return true;
     });
     outShops = ok ? std::move(shops) : std::vector<Shop>{};
+    if (legacyIds) {
+        *legacyIds = ok ? std::move(legacy) : std::vector<std::string>{};
+    }
     return ok;
 }
 
@@ -276,7 +283,9 @@ bool Storage::saveShops(const std::vector<Shop>& shops, std::string& errMsg) con
     return writeFile(paths_.shopsFile, content, errMsg);
 }
 
-bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMsg) const {
+bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMsg,
+                          std::vector<std::string>* legacyIds) const {
+    std::vector<std::string> legacy;
     std::vector<Product> products;
     const bool ok = readLines(paths_.productsFile, errMsg, [&](const std::vector<std::string>& f) {
         Product p;
@@ -293,11 +302,16 @@ bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMs
             }
             p.category = unescape(f[5]);
             p.allergens = unescape(f[8]);
+        } else if (legacyIds) {
+            legacy.push_back(p.productId);
         }
         products.push_back(std::move(p));
         return true;
     });
     outProducts = ok ? std::move(products) : std::vector<Product>{};
+    if (legacyIds) {
+        *legacyIds = ok ? std::move(legacy) : std::vector<std::string>{};
+    }
     return ok;
 }
 
