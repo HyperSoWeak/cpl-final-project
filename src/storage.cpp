@@ -124,6 +124,12 @@ bool parseInt(const std::string& str, int& out) {
     return ec == std::errc{} && ptr == last;
 }
 
+bool validOrderAmounts(const Order& order) {
+    return order.totalPrice >= 0 && std::ranges::all_of(order.items, [](const OrderItem& item) {
+        return item.quantity > 0 && item.unitPrice >= 0;
+    });
+}
+
 bool parseBool(const std::string& str, bool& out) {
     out = str == "1";
     return str == "1" || str == "0";
@@ -325,6 +331,10 @@ bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMs
 bool Storage::saveProducts(const std::vector<Product>& products, std::string& errMsg) const {
     std::string content;
     for (const auto& p : products) {
+        if (p.price <= 0 || p.spicyLevel < 0) {
+            errMsg = "商品價格或辣度無效：" + p.productId;
+            return false;
+        }
         content += join({escape(p.productId), escape(p.shopId), escape(p.name), std::to_string(p.price),
                          p.isAvailable ? "1" : "0", escape(p.category), p.isVegetarian ? "1" : "0",
                          std::to_string(p.spicyLevel), escape(p.allergens)}, '|') + '\n';
@@ -336,13 +346,17 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
                          std::string& errMsg) const {
     std::vector<Order> orders;
     std::vector<Delivery> deliveries;
+    std::set<std::string> seenOrderIds;
     const bool ok = readLines(paths_.ordersFile, errMsg, [&](const std::vector<std::string>& f) {
         Order o;
-        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) || o.totalPrice < 0 ||
+        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) ||
             !tryParseOrderStatus(f[4], o.status)) {
             return false;
         }
         o.orderId = unescape(f[0]);
+        if (o.orderId.empty() || !seenOrderIds.insert(o.orderId).second) {
+            return false;
+        }
         o.buyerId = unescape(f[1]);
         o.shopId = unescape(f[2]);
         o.createdAt = unescape(f[5]);
@@ -350,8 +364,8 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
             for (const auto& encoded : split(f[9], ';')) {
                 const auto part = split(encoded, '^');
                 OrderItem item;
-                if (part.size() != 5 || !parseInt(part[2], item.quantity) || item.quantity < 1 ||
-                    !parseInt(part[3], item.unitPrice) || item.unitPrice < 0) {
+                if (part.size() != 5 || !parseInt(part[2], item.quantity) ||
+                    !parseInt(part[3], item.unitPrice)) {
                     return false;
                 }
                 item.productId = unescape(part[0]);
@@ -359,6 +373,9 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
                 item.note = unescape(part[4]);
                 o.items.push_back(std::move(item));
             }
+        }
+        if (!validOrderAmounts(o)) {
+            return false;
         }
         if (!f[6].empty()) {
             Delivery d;
@@ -395,6 +412,10 @@ bool Storage::saveOrders(const std::vector<Order>& orders, const std::vector<Del
     for (const auto& o : orders) {
         if (o.orderId.empty() || !seenOrderIds.insert(o.orderId).second) {
             errMsg = "訂單缺少 ID 或重複：" + o.orderId;
+            return false;
+        }
+        if (!validOrderAmounts(o)) {
+            errMsg = "訂單價格或數量無效：" + o.orderId;
             return false;
         }
         std::vector<std::string> items;

@@ -4,7 +4,7 @@ file(MAKE_DIRECTORY "${test_dir}/data/raw")
 file(WRITE "${test_dir}/data/raw/shops.csv"
     "name,address,lat,lng,category\nTest Shop,Test Address,0,0,CAT\n")
 file(WRITE "${test_dir}/data/raw/products.csv"
-    "shop_name,name,price,vegetarian,spicy,allergens\nTest Shop,Test Dish,120,yes,2,soy\n")
+    "shop_name,name,price,vegetarian,spicy,allergens\nTest Shop,Test Dish,120,yes,2,soy\nTest Shop,Bad Spice,100,no,-1,\n")
 
 function(run_app input expected_code)
     file(WRITE "${test_dir}/input.txt" "${input}")
@@ -35,7 +35,7 @@ foreach(expected "O0001[^\n]*已完成" "CAT" "New Dish" "辣2" "soy")
     endif()
 endforeach()
 file(READ "${test_dir}/data/products.txt" products)
-if(NOT products MATCHES "New Dish[|]140.*soy")
+if(NOT products MATCHES "New Dish[|]140.*soy" OR products MATCHES "Bad Spice")
     message(FATAL_ERROR "Product metadata was not saved")
 endif()
 
@@ -53,6 +53,15 @@ if(NOT app_error MATCHES "orders.txt" OR NOT before STREQUAL after)
     message(FATAL_ERROR "Corrupt order data was overwritten or the error omitted the file")
 endif()
 
+# Reject duplicate IDs during startup, before a read-only visit can trigger a save.
+file(WRITE "${orders_path}" "${orders}${orders}")
+file(SHA256 "${orders_path}" before)
+run_app("1\nq\nq\n" 1)
+file(SHA256 "${orders_path}" after)
+if(NOT app_error MATCHES "載入資料失敗.*orders.txt" OR NOT before STREQUAL after)
+    message(FATAL_ERROR "Duplicate orders reached the TUI or were rewritten")
+endif()
+
 # Import files from the previous version without losing the seed metadata or saved prices.
 file(MAKE_DIRECTORY "${test_dir}/data/raw")
 file(WRITE "${test_dir}/data/raw/shops.csv"
@@ -67,6 +76,21 @@ run_app("1\ni 1\nq\nq\n" 0)
 file(READ "${test_dir}/data/products.txt" migrated)
 if(NOT app_output MATCHES "soy" OR NOT migrated MATCHES "Test Dish[|]150.*soy")
     message(FATAL_ERROR "Legacy catalog migration lost its price or seed metadata")
+endif()
+
+# Follow the guide with an order at the second shop.
+file(REMOVE "${orders_path}" "${test_dir}/data/shops.txt" "${test_dir}/data/products.txt")
+file(APPEND "${test_dir}/data/raw/shops.csv" "Second Shop,Other Address,0,0,CAT\n")
+file(APPEND "${test_dir}/data/raw/products.csv" "Second Shop,Other Dish,100,no,0,\n")
+run_app("h\nn\nb\n4\nq\n1\nh\nq\ns 2\na 1\nc\nq\n2\nh\nq\ny 1\nd 1\nq\n3\na 1\nn 1\nn 1\nn 1\nq\nq\n" 0)
+foreach(page RANGE 1 4)
+    if(NOT app_output MATCHES "GUIDE ${page}")
+        message(FATAL_ERROR "Tutorial page ${page} was not displayed")
+    endif()
+endforeach()
+file(READ "${orders_path}" tutorial_order)
+if(NOT tutorial_order MATCHES "S0002[|]100[|]Completed.*Delivered")
+    message(FATAL_ERROR "Tutorial could not complete an order at the second shop")
 endif()
 
 file(REMOVE_RECURSE "${test_dir}")
