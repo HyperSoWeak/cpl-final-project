@@ -2,6 +2,7 @@
 
 #include "buyer.hpp"
 #include <functional>
+#include <iosfwd>
 #include <map>
 #include <string>
 #include <vector>
@@ -55,7 +56,8 @@ bool runMainMenu(std::vector<User>& users,
                  const std::function<bool(std::string&)>& saveChanges);
 
 // 外送員主選單迴圈（查看可接訂單、接單、更新配送狀態、查看歷史配送）
-void runDriverMenu(User& currentUser,
+void runDriverMenu(std::istream& input, std::ostream& output,
+                   const User& currentUser,
                    const std::vector<Shop>& shops,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries);
