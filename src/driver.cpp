@@ -1,12 +1,21 @@
 #include "driver.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <unordered_map>
+#include <ranges>
 
 namespace cpl::food {
 
 namespace {
+
+bool isBlank(const std::string& text) {
+    return std::ranges::all_of(text, [](unsigned char ch) {
+        return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v';
+    });
+}
 
 int clampToNonNegativeInt(long long value) {
     if (value <= 0) {
@@ -28,28 +37,26 @@ bool isActiveDeliveryStatus(DeliveryStatus st) {
 
 std::vector<Order> getAvailableOrdersForDriver(const std::vector<Order>& orders,
                                                const std::vector<Delivery>& deliveries) {
-    std::unordered_map<std::string, const Delivery*> deliveryByOrder;
-    deliveryByOrder.reserve(deliveries.size());
-    for (const auto& d : deliveries) {
-        deliveryByOrder.try_emplace(d.orderId, &d);
+    std::map<std::string, const Delivery*> deliveryByOrder;
+    for (const auto& delivery : deliveries) {
+        deliveryByOrder[delivery.orderId] = &delivery;
     }
 
-    std::vector<Order> result;
-    result.reserve(orders.size());
-    for (const auto& o : orders) {
-        if (o.status != OrderStatus::WaitingDriver) {
+    std::vector<Order> available;
+    for (const auto& order : orders) {
+        if (order.status != OrderStatus::WaitingDriver) {
             continue;
         }
-        const auto it = deliveryByOrder.find(o.orderId);
+        const auto it = deliveryByOrder.find(order.orderId);
         if (it == deliveryByOrder.end()) {
             continue;
         }
-        const Delivery* d = it->second;
-        if (d->driverId.empty() && d->deliveryStatus != DeliveryStatus::Cancelled) {
-            result.push_back(o);
+        const Delivery& delivery = *it->second;
+        if (delivery.driverId.empty() && delivery.deliveryStatus != DeliveryStatus::Cancelled) {
+            available.push_back(order);
         }
     }
-    return result;
+    return available;
 }
 
 bool acceptDelivery(const std::string& driverId,
@@ -57,24 +64,24 @@ bool acceptDelivery(const std::string& driverId,
                     Delivery& delivery,
                     std::string& errMsg) {
     errMsg.clear();
-    if (driverId.empty()) {
-        errMsg = "外送員 ID 不可為空。";
+    if (isBlank(driverId)) {
+        errMsg = "外送員帳號資訊無效，無法接單。";
         return false;
     }
     if (delivery.orderId != order.orderId) {
-        errMsg = "外送紀錄與訂單編號不符，無法接單。";
+        errMsg = "外送紀錄與訂單不符，無法接單。";
         return false;
     }
     if (order.status != OrderStatus::WaitingDriver) {
-        errMsg = "只有狀態為「等待外送員」的訂單可以接單。";
-        return false;
-    }
-    if (delivery.deliveryStatus == DeliveryStatus::Cancelled) {
-        errMsg = "此外送任務已取消，無法接單。";
+        errMsg = "只有等待外送員的訂單可以接單。";
         return false;
     }
     if (!delivery.driverId.empty()) {
-        errMsg = "此訂單已由其他外送員接單，不可重複接單。";
+        errMsg = "此訂單已被其他外送員接單。";
+        return false;
+    }
+    if (delivery.deliveryStatus == DeliveryStatus::Cancelled) {
+        errMsg = "此訂單的外送任務已取消，無法接單。";
         return false;
     }
 
@@ -90,21 +97,16 @@ bool updateDeliveryProgress(const std::string& driverId,
                             Delivery& delivery,
                             std::string& errMsg) {
     errMsg.clear();
-    if (driverId.empty()) {
-        errMsg = "外送員 ID 不可為空。";
+    if (isBlank(driverId)) {
+        errMsg = "外送員帳號資訊無效。";
         return false;
     }
     if (delivery.orderId != order.orderId) {
-        errMsg = "外送紀錄與訂單編號不符，無法更新配送狀態。";
+        errMsg = "外送紀錄與訂單不符，無法更新狀態。";
         return false;
     }
     if (delivery.driverId != driverId) {
-        errMsg = "僅限接單的外送員本人更新配送進度。";
-        return false;
-    }
-    if (order.status == OrderStatus::Cancelled ||
-        delivery.deliveryStatus == DeliveryStatus::Cancelled) {
-        errMsg = "已取消的訂單無法更新配送進度。";
+        errMsg = "您只能更新自己接下的配送任務。";
         return false;
     }
 
@@ -112,7 +114,7 @@ bool updateDeliveryProgress(const std::string& driverId,
         case DeliveryStatus::PickedUp:
             if (order.status != OrderStatus::AcceptedByDriver ||
                 delivery.deliveryStatus != DeliveryStatus::Assigned) {
-                errMsg = "只有在「已接單前往取餐中」狀態才能標記為已取餐。";
+                errMsg = "只有已接單且尚未取餐的任務可以標記為已取餐。";
                 return false;
             }
             delivery.deliveryStatus = DeliveryStatus::PickedUp;
@@ -121,7 +123,7 @@ bool updateDeliveryProgress(const std::string& driverId,
         case DeliveryStatus::Delivering:
             if (order.status != OrderStatus::AcceptedByDriver ||
                 delivery.deliveryStatus != DeliveryStatus::PickedUp) {
-                errMsg = "必須先標記為「已取餐」後才能進入配送中。";
+                errMsg = "請先標記已取餐，再開始配送。";
                 return false;
             }
             delivery.deliveryStatus = DeliveryStatus::Delivering;
@@ -131,7 +133,7 @@ bool updateDeliveryProgress(const std::string& driverId,
         case DeliveryStatus::Delivered:
             if (order.status != OrderStatus::Delivering ||
                 delivery.deliveryStatus != DeliveryStatus::Delivering) {
-                errMsg = "只有在「配送中」狀態才能標記為已送達。";
+                errMsg = "只有配送中的任務可以標記為已送達。";
                 return false;
             }
             delivery.deliveryStatus = DeliveryStatus::Delivered;
@@ -140,26 +142,22 @@ bool updateDeliveryProgress(const std::string& driverId,
 
         case DeliveryStatus::Assigned:
         case DeliveryStatus::Cancelled:
-            errMsg = "不支援透過更新進度將配送狀態設為該目標狀態。";
+            errMsg = "不合法的配送進度目標狀態。";
             return false;
     }
 
-    errMsg = "未知的目標配送狀態。";
+    errMsg = "未知的配送狀態。";
     return false;
 }
 
 std::vector<Delivery> getDeliveriesByDriver(const std::vector<Delivery>& deliveries,
                                             const std::string& driverId) {
     std::vector<Delivery> result;
-    if (driverId.empty()) {
+    if (isBlank(driverId)) {
         return result;
     }
-    result.reserve(deliveries.size());
-    for (const auto& d : deliveries) {
-        if (d.driverId == driverId) {
-            result.push_back(d);
-        }
-    }
+    std::ranges::copy_if(deliveries, std::back_inserter(result),
+                         [&](const Delivery& d) { return d.driverId == driverId; });
     return result;
 }
 
@@ -168,7 +166,7 @@ bool releaseDelivery(const std::string& driverId,
                      Delivery& delivery,
                      std::string& errMsg) {
     errMsg.clear();
-    if (driverId.empty()) {
+    if (isBlank(driverId)) {
         errMsg = "外送員 ID 不可為空。";
         return false;
     }
@@ -261,7 +259,7 @@ std::vector<Order> sortAvailableOrdersForDriver(const std::vector<Order>& availa
 std::vector<Delivery> getActiveDeliveriesByDriver(const std::vector<Delivery>& deliveries,
                                                   const std::string& driverId) {
     std::vector<Delivery> result;
-    if (driverId.empty()) {
+    if (isBlank(driverId)) {
         return result;
     }
     for (const auto& d : deliveries) {
@@ -275,7 +273,7 @@ std::vector<Delivery> getActiveDeliveriesByDriver(const std::vector<Delivery>& d
 std::vector<Delivery> getCompletedDeliveriesByDriver(const std::vector<Delivery>& deliveries,
                                                      const std::string& driverId) {
     std::vector<Delivery> result;
-    if (driverId.empty()) {
+    if (isBlank(driverId)) {
         return result;
     }
     for (const auto& d : deliveries) {
@@ -291,7 +289,7 @@ DriverEarningsStats calculateDriverEarnings(const std::vector<Order>& orders,
                                             const std::string& driverId,
                                             const DriverFeePolicy& policy) {
     DriverEarningsStats stats;
-    if (driverId.empty()) {
+    if (isBlank(driverId)) {
         return stats;
     }
 

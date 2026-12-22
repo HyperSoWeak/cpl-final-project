@@ -493,6 +493,28 @@ const char* orderStatusColor(OrderStatus st) {
     return ansi::kMuted;
 }
 
+std::string deliveryStatusLabel(DeliveryStatus st) {
+    switch (st) {
+        case DeliveryStatus::Assigned:   return "已接單";
+        case DeliveryStatus::PickedUp:   return "已取餐";
+        case DeliveryStatus::Delivering: return "配送中";
+        case DeliveryStatus::Delivered:  return "已送達";
+        case DeliveryStatus::Cancelled:  return "已取消";
+    }
+    return "未知";
+}
+
+const char* deliveryStatusColor(DeliveryStatus st) {
+    switch (st) {
+        case DeliveryStatus::Assigned:   return ansi::kPrice;
+        case DeliveryStatus::PickedUp:   return ansi::kAccent;
+        case DeliveryStatus::Delivering: return ansi::kAccent;
+        case DeliveryStatus::Delivered:  return ansi::kGreen;
+        case DeliveryStatus::Cancelled:  return ansi::kRed;
+    }
+    return ansi::kMuted;
+}
+
 std::string roleLabel(Role role) {
     switch (role) {
         case Role::Buyer:  return "買家";
@@ -657,14 +679,26 @@ std::vector<std::string> splitCsvLine(const std::string& raw) {
     return fields;
 }
 
-std::filesystem::path findRawDataFile(const std::string& filename) {
-    const std::filesystem::path rel1 = std::filesystem::path("data") / "raw" / filename;
-    if (std::filesystem::exists(rel1)) {
-        return rel1;
+std::filesystem::path findRawDataFile(const std::string& filename,
+                                      const std::filesystem::path& exePath = {}) {
+    std::vector<std::filesystem::path> candidates = {
+        std::filesystem::path("data") / "raw" / filename,
+        std::filesystem::path("..") / "data" / "raw" / filename,
+        std::filesystem::path("..") / ".." / "data" / "raw" / filename,
+    };
+    if (!exePath.empty()) {
+        const std::filesystem::path exeDir = exePath.parent_path();
+        if (!exeDir.empty()) {
+            candidates.push_back(exeDir / "data" / "raw" / filename);
+            candidates.push_back(exeDir / ".." / "data" / "raw" / filename);
+            candidates.push_back(exeDir / ".." / ".." / "data" / "raw" / filename);
+        }
     }
-    const std::filesystem::path rel2 = std::filesystem::path("..") / "data" / "raw" / filename;
-    if (std::filesystem::exists(rel2)) {
-        return rel2;
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (std::filesystem::exists(candidate, ec) && !ec) {
+            return candidate;
+        }
     }
     return {};
 }
@@ -1467,28 +1501,6 @@ const User* findDefaultUserByRole(const std::vector<User>& users, Role role) {
     return nullptr;
 }
 
-std::string deliveryStatusLabel(DeliveryStatus st) {
-    switch (st) {
-        case DeliveryStatus::Assigned:   return "待取餐";
-        case DeliveryStatus::PickedUp:   return "已取餐";
-        case DeliveryStatus::Delivering: return "配送中";
-        case DeliveryStatus::Delivered:  return "已送達";
-        case DeliveryStatus::Cancelled:  return "已取消";
-    }
-    return "未知";
-}
-
-const char* deliveryStatusColor(DeliveryStatus st) {
-    switch (st) {
-        case DeliveryStatus::Assigned:   return ansi::kPrice;
-        case DeliveryStatus::PickedUp:   return ansi::kAccent;
-        case DeliveryStatus::Delivering: return ansi::kSnowIce;
-        case DeliveryStatus::Delivered:  return ansi::kGreen;
-        case DeliveryStatus::Cancelled:  return ansi::kRed;
-    }
-    return ansi::kMuted;
-}
-
 std::string buildDriverScreen(const User& currentUser,
                               const std::vector<Shop>& shops,
                               const std::vector<Order>& allOrders,
@@ -1663,15 +1675,18 @@ std::string buildMainMenuScreen(const User& activeBuyer,
         if (p.isAvailable) ++availProdCount;
     }
     int pendingOrders = 0;
+    int waitingDriverOrders = 0;
     int activeOrders = 0;
     for (const auto& o : orders) {
         if (o.status == OrderStatus::PendingSeller) ++pendingOrders;
+        if (o.status == OrderStatus::WaitingDriver) ++waitingDriverOrders;
         if (o.status != OrderStatus::Completed && o.status != OrderStatus::Cancelled) ++activeOrders;
     }
 
     std::ostringstream frame;
     frame << renderBanner("C++23 ANSI TUI  •  主選單", "訂單: " + std::to_string(orders.size()) +
-                          "  •  待賣家確認: " + std::to_string(pendingOrders));
+                          "  •  待確認: " + std::to_string(pendingOrders) +
+                          "  •  待取餐: " + std::to_string(waitingDriverOrders));
 
     const int innerW = kTotalW - 2;
     std::vector<std::string> left;
@@ -1727,6 +1742,10 @@ std::string buildMainMenuScreen(const User& activeBuyer,
                            (pendingOrders > 0 ? ansi::kPrice : ansi::kMuted) + ansi::kBold +
                            std::to_string(pendingOrders) + " 筆" + ansi::kReset,
                            kRightW, ansi::kBorderCart));
+    right.push_back(boxRow(std::string(ansi::kMuted) + "待外送接單    " + ansi::kReset +
+                           (waitingDriverOrders > 0 ? ansi::kGreen : ansi::kMuted) + ansi::kBold +
+                           std::to_string(waitingDriverOrders) + " 筆" + ansi::kReset,
+                           kRightW, ansi::kBorderCart));
     right.push_back(boxRow(std::string(ansi::kMuted) + "聖誕雪景      " + ansi::kReset +
                            ansi::kSnowIce + ansi::kBold + snowModeLabel(currentSnowMode()) + ansi::kReset,
                            kRightW, ansi::kBorderCart));
@@ -1742,7 +1761,7 @@ std::string buildMainMenuScreen(const User& activeBuyer,
                                ansi::kMuted + "輸入 * 切換雪景，Enter 看雪" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
         right.push_back(boxRow(std::string(ansi::kXmasGreen) + "  ▲" + o2 + "✦" + ansi::kXmasGreen + "▲" + o1 + "●" + ansi::kXmasGreen + "▲  " + ansi::kReset +
-                               ansi::kMuted + "買賣雙方共用即時訂單資料" + ansi::kReset,
+                               ansi::kMuted + "三個角色共用即時訂單資料" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
     }
     right.push_back(boxBottom(kRightW, ansi::kBorderCart));
@@ -1807,9 +1826,10 @@ bool readIntInRange(const std::string& prompt, int minVal, int maxVal, int& outV
     return false;
 }
 
-bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts) {
-    const auto shopsPath = findRawDataFile("shops.csv");
-    const auto productsPath = findRawDataFile("products.csv");
+bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts,
+                     const std::filesystem::path& exePath) {
+    const auto shopsPath = findRawDataFile("shops.csv", exePath);
+    const auto productsPath = findRawDataFile("products.csv", exePath);
     if (shopsPath.empty() || productsPath.empty()) {
         populateFallbackCatalog(outShops, outProducts);
         return false;
@@ -1903,9 +1923,10 @@ bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProdu
     return true;
 }
 
-void loadSeedMetadataOnly(const std::vector<Shop>& shops, const std::vector<Product>& products) {
-    const auto shopsPath = findRawDataFile("shops.csv");
-    const auto productsPath = findRawDataFile("products.csv");
+void loadSeedMetadataOnly(const std::vector<Shop>& shops, const std::vector<Product>& products,
+                          const std::filesystem::path& exePath) {
+    const auto shopsPath = findRawDataFile("shops.csv", exePath);
+    const auto productsPath = findRawDataFile("products.csv", exePath);
     if (shopsPath.empty() || productsPath.empty()) {
         return;
     }
@@ -2916,7 +2937,7 @@ void runDriverMenu(User& currentUser,
             }
             status = "已接單 " + orderId + "！預估外送費 " +
                      formatMoney(calculateDeliveryFee(*mutOrder)) + "（請前往店家取餐）";
-        } else if (cmd == "p" || cmd == "g" || cmd == "d" || cmd == "n" || cmd == "x" || cmd == "i") {
+        } else if (cmd == "p" || cmd == "g" || cmd == "s" || cmd == "d" || cmd == "n" || cmd == "x" || cmd == "i") {
             std::string idToken;
             std::string extra;
             iss >> idToken >> extra;
@@ -2972,7 +2993,7 @@ void runDriverMenu(User& currentUser,
             DeliveryStatus targetStatus = DeliveryStatus::PickedUp;
             if (cmd == "p") {
                 targetStatus = DeliveryStatus::PickedUp;
-            } else if (cmd == "g") {
+            } else if (cmd == "g" || cmd == "s") {
                 targetStatus = DeliveryStatus::Delivering;
             } else if (cmd == "d") {
                 targetStatus = DeliveryStatus::Delivered;
@@ -3030,7 +3051,7 @@ void runMainMenu(std::vector<User>& users,
         }
     };
 
-    std::string status = "❄ Merry Christmas! 歡迎使用聖誕雪景版，可隨時在買家／賣家端間切換測試。";
+    std::string status = "❄ Merry Christmas! 歡迎使用聖誕雪景版，可隨時在買家／賣家／外送員間切換測試。";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {

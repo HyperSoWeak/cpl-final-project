@@ -2,46 +2,41 @@
 #include "storage.hpp"
 #include "ui.hpp"
 
+#include <filesystem>
+#include <iostream>
 #include <string>
 #include <vector>
 
-int main() {
+int main(int argc, char* argv[]) {
     using namespace cpl::food;
 
     Storage storage;
-    storage.ensureDataDir();
+    const std::filesystem::path exePath = argc > 0 ? argv[0] : "";
 
     std::string errMsg;
 
     std::vector<User> users;
-    if (!storage.loadUsers(users, errMsg) || users.empty()) {
+    std::vector<Shop> shops;
+    std::vector<Product> products;
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    if (!storage.loadUsers(users, errMsg) || !storage.loadShops(shops, errMsg) ||
+        !storage.loadProducts(products, errMsg) || !storage.loadOrders(orders, deliveries, errMsg)) {
+        std::cerr << "載入資料失敗：" << errMsg << '\n';
+        return 1;
+    }
+
+    if (users.empty()) {
         users = {
-            {"U0001", "buyer",  "1234", Role::Buyer},
+            {"U0001", "buyer", "1234", Role::Buyer},
             {"U0002", "seller", "1234", Role::Seller},
             {"U0003", "driver", "1234", Role::Driver},
         };
-        storage.saveUsers(users, errMsg);
     }
-
-    std::vector<Shop> shops;
-    std::vector<Product> products;
-    std::string shopErr;
-    std::string prodErr;
-    const bool loadedShops = storage.loadShops(shops, shopErr) && !shops.empty();
-    const bool loadedProducts = storage.loadProducts(products, prodErr) && !products.empty();
-    if (!loadedShops || !loadedProducts) {
-        loadSeedCatalog(shops, products);
-        storage.saveShops(shops, errMsg);
-        storage.saveProducts(products, errMsg);
+    if (shops.empty() && products.empty()) {
+        loadSeedCatalog(shops, products, exePath);
     } else {
-        loadSeedMetadataOnly(shops, products);
-    }
-
-    std::vector<Order> orders;
-    std::vector<Delivery> deliveries;
-    if (!storage.loadOrders(orders, deliveries, errMsg)) {
-        orders.clear();
-        deliveries.clear();
+        loadSeedMetadataOnly(shops, products, exePath);
     }
 
     runMainMenu(users, shops, products, orders, deliveries);
