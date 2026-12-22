@@ -4,7 +4,7 @@ file(MAKE_DIRECTORY "${test_dir}/data/raw")
 file(WRITE "${test_dir}/data/raw/shops.csv"
     "name,address,lat,lng,category\nTest Shop,Test Address,0,0,CAT\n")
 file(WRITE "${test_dir}/data/raw/products.csv"
-    "shop_name,name,price,vegetarian,spicy,allergens\nTest Shop,Test Dish,120,yes,2,soy\n")
+    "shop_name,name,price,vegetarian,spicy,allergens\nTest Shop,Test Dish,120,yes,2,soy\nTest Shop,Bad Spice,100,no,-1,\n")
 
 function(run_app input expected_code)
     file(WRITE "${test_dir}/input.txt" "${input}")
@@ -35,7 +35,7 @@ foreach(expected "O0001[^\n]*已完成" "CAT" "New Dish" "辣2" "soy")
     endif()
 endforeach()
 file(READ "${test_dir}/data/products.txt" products)
-if(NOT products MATCHES "New Dish[|]140.*soy")
+if(NOT products MATCHES "New Dish[|]140.*soy" OR products MATCHES "Bad Spice")
     message(FATAL_ERROR "Product metadata was not saved")
 endif()
 
@@ -51,6 +51,15 @@ run_app("q\n" 1)
 file(SHA256 "${orders_path}" after)
 if(NOT app_error MATCHES "orders.txt" OR NOT before STREQUAL after)
     message(FATAL_ERROR "Corrupt order data was overwritten or the error omitted the file")
+endif()
+
+# Reject duplicate IDs during startup, before a read-only visit can trigger a save.
+file(WRITE "${orders_path}" "${orders}${orders}")
+file(SHA256 "${orders_path}" before)
+run_app("1\nq\nq\n" 1)
+file(SHA256 "${orders_path}" after)
+if(NOT app_error MATCHES "載入資料失敗.*orders.txt" OR NOT before STREQUAL after)
+    message(FATAL_ERROR "Duplicate orders reached the TUI or were rewritten")
 endif()
 
 # Import files from the previous version without losing the seed metadata or saved prices.

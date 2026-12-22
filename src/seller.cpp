@@ -101,6 +101,31 @@ bool editProduct(std::vector<Product>& products,
     return true;
 }
 
+bool updateProductMetadata(std::vector<Product>& products,
+                           const std::string& productId,
+                           const std::string& category,
+                           bool isVegetarian,
+                           int spicyLevel,
+                           const std::string& allergens,
+                           std::string& errMsg) {
+    errMsg.clear();
+    auto it = std::ranges::find(products, productId, &Product::productId);
+    if (it == products.end()) {
+        errMsg = "找不到指定的商品（" + productId + "）。";
+        return false;
+    }
+    if (spicyLevel < 0) {
+        errMsg = "辣度不可為負數。";
+        return false;
+    }
+
+    it->category = category;
+    it->isVegetarian = isVegetarian;
+    it->spicyLevel = spicyLevel;
+    it->allergens = allergens;
+    return true;
+}
+
 bool setProductAvailability(std::vector<Product>& products,
                             const std::string& productId,
                             bool isAvailable,

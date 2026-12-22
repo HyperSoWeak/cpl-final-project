@@ -68,7 +68,7 @@ int main(int argc, char* argv[]) {
                 std::erase_if(seedProductList, [&](const Product& product) {
                     const auto seedShop = std::ranges::find(seedShopList, product.shopId, &Shop::shopId);
                     const auto shop = std::ranges::find(shops, product.shopId, &Shop::shopId);
-                    return shop == shops.end() || shop->name != seedShop->name;
+                    return seedShop == seedShopList.end() || shop == shops.end() || shop->name != seedShop->name;
                 });
             }
             products = std::move(seedProductList);
@@ -79,7 +79,7 @@ int main(int argc, char* argv[]) {
             for (const auto& id : legacyShops) {
                 const auto shop = std::ranges::find(shops, id, &Shop::shopId);
                 const auto seed = std::ranges::find(seedShopList, id, &Shop::shopId);
-                if (seed != seedShopList.end() && seed->name == shop->name) {
+                if (shop != shops.end() && seed != seedShopList.end() && seed->name == shop->name) {
                     shop->category = seed->category;
                 }
             }
@@ -89,7 +89,8 @@ int main(int argc, char* argv[]) {
         for (const auto& id : legacyProducts) {
             const auto product = std::ranges::find(products, id, &Product::productId);
             const auto seed = std::ranges::find(seedProductList, id, &Product::productId);
-            if (seed == seedProductList.end() || seed->shopId != product->shopId || seed->name != product->name) {
+            if (product == products.end() || seed == seedProductList.end() ||
+                seed->shopId != product->shopId || seed->name != product->name) {
                 continue;
             }
             const auto shop = std::ranges::find(shops, product->shopId, &Shop::shopId);
