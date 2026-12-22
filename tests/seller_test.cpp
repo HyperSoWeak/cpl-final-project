@@ -273,3 +273,33 @@ TEST(SellerTest, CalculateShopRevenueStatsAnalyticsAndEdgeCases) {
     EXPECT_EQ(cancelledStats.topProductQuantity, 0);
 }
 
+TEST(SellerTest, UpdateProductMetadataSucceedsAndPersistsFields) {
+    auto products = makeProducts();
+    std::string errMsg;
+    ASSERT_TRUE(updateProductMetadata(products, "P0001", "便當", true, 2, "soy, gluten", errMsg));
+    EXPECT_TRUE(errMsg.empty());
+    EXPECT_EQ(products[0].category, "便當");
+    EXPECT_TRUE(products[0].isVegetarian);
+    EXPECT_EQ(products[0].spicyLevel, 2);
+    EXPECT_EQ(products[0].allergens, "soy, gluten");
+    // Unrelated fields remain unchanged.
+    EXPECT_EQ(products[0].name, "排骨飯");
+    EXPECT_EQ(products[0].price, 130);
+    EXPECT_TRUE(products[0].isAvailable);
+}
+
+TEST(SellerTest, UpdateProductMetadataRejectsMissingProductAndNegativeSpicy) {
+    auto products = makeProducts();
+    std::string errMsg;
+    EXPECT_FALSE(updateProductMetadata(products, "P9999", "麵食", false, 1, "peanuts", errMsg));
+    EXPECT_FALSE(errMsg.empty());
+
+    errMsg.clear();
+    EXPECT_FALSE(updateProductMetadata(products, "P0001", "便當", true, -1, "soy", errMsg));
+    EXPECT_FALSE(errMsg.empty());
+    EXPECT_EQ(products[0].spicyLevel, 0);
+    EXPECT_TRUE(products[0].category.empty());
+    EXPECT_FALSE(products[0].isVegetarian);
+    EXPECT_TRUE(products[0].allergens.empty());
+}
+

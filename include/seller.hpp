@@ -33,6 +33,16 @@ bool editProduct(std::vector<Product>& products,
                  int price,
                  std::string& errMsg);
 
+// 修改現有商品的分類、素食標記、辣度與過敏原：
+// - 找不到 productId 或 spicyLevel < 0 時，回傳 false 並設定 errMsg
+bool updateProductMetadata(std::vector<Product>& products,
+                           const std::string& productId,
+                           const std::string& category,
+                           bool isVegetarian,
+                           int spicyLevel,
+                           const std::string& allergens,
+                           std::string& errMsg);
+
 // 設定商品上架（true）或下架（false）；找不到 productId 時回傳 false
 bool setProductAvailability(std::vector<Product>& products,
                             const std::string& productId,

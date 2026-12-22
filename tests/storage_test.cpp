@@ -100,3 +100,62 @@ TEST(StorageFileTest, ReadsCatalogWithoutMetadata) {
     EXPECT_TRUE(shops[0].category.empty());
     EXPECT_TRUE(products[0].allergens.empty());
 }
+
+TEST(StorageFileTest, SaveOrdersRejectsDuplicateOrderIds) {
+    const Storage storage(tempPaths());
+    std::string err;
+    const Order a{"O0001", "U0001", "S0001", 100, OrderStatus::PendingSeller, "2026-12-22 12:00", {}};
+    const Order b{"O0001", "U0002", "S0001", 200, OrderStatus::PendingSeller, "2026-12-22 12:05", {}};
+    EXPECT_FALSE(storage.saveOrders({a, b}, {}, err));
+    EXPECT_FALSE(err.empty());
+
+    const Order emptyId{"", "U0001", "S0001", 100, OrderStatus::PendingSeller, "2026-12-22 12:00", {}};
+    err.clear();
+    EXPECT_FALSE(storage.saveOrders({emptyId}, {}, err));
+    EXPECT_FALSE(err.empty());
+}
+
+TEST(StorageFileTest, LoadRejectsNegativeOrderTotalUnitPriceAndSpicyLevel) {
+    const auto paths = tempPaths();
+    const Storage storage(paths);
+    ASSERT_TRUE(storage.ensureDataDir());
+
+    std::string err;
+    std::vector<Product> products;
+    std::ofstream(paths.productsFile) << "P0001|S0001|Dish|100|1|飯|0|-1|soy\n";
+    EXPECT_FALSE(storage.loadProducts(products, err));
+    EXPECT_FALSE(err.empty());
+
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    err.clear();
+    std::ofstream(paths.ordersFile) << "O0001|U0001|S0001|-50|PendingSeller|2026-12-22 12:00||||\n";
+    EXPECT_FALSE(storage.loadOrders(orders, deliveries, err));
+    EXPECT_FALSE(err.empty());
+
+    err.clear();
+    std::ofstream(paths.ordersFile) << "O0001|U0001|S0001|100|PendingSeller|2026-12-22 12:00||||P0001^Dish^1^-10^\n";
+    EXPECT_FALSE(storage.loadOrders(orders, deliveries, err));
+    EXPECT_FALSE(err.empty());
+}
+
+TEST(StorageFileTest, NextIdIgnoresNegativeSuffixAndGuardsOverflow) {
+    EXPECT_EQ(Storage::nextId("P", {"P-1", "P-99", "P0003"}), "P0004");
+    EXPECT_EQ(Storage::nextId("P", {"P-1"}), "P0001");
+    EXPECT_EQ(Storage::nextId("P", {"P9223372036854775807"}), "P9223372036854775807");
+}
+
+TEST(StorageFileTest, FailedWriteLeavesNoTempFile) {
+    const auto paths = tempPaths();
+    const Storage storage(paths);
+    ASSERT_TRUE(storage.ensureDataDir());
+    // Turning the destination file path into a directory forces rename/copy_file to fail.
+    std::filesystem::create_directory(paths.productsFile);
+    std::string err;
+    EXPECT_FALSE(storage.saveProducts({{"P0001", "S0001", "Dish", 100, true}}, err));
+    EXPECT_FALSE(err.empty());
+    std::filesystem::path tempPath = paths.productsFile;
+    tempPath += ".tmp";
+    EXPECT_FALSE(std::filesystem::exists(tempPath));
+    std::filesystem::remove_all(paths.productsFile.parent_path());
+}

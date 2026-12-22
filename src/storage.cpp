@@ -1,11 +1,15 @@
 #include "storage.hpp"
+#include "text.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -141,10 +145,9 @@ bool readLines(const std::filesystem::path& path, std::string& errMsg, ParseLine
     }
     std::string line;
     for (int number = 1; std::getline(in, line); ++number) {
-        if (number == 1 && line.starts_with("\xEF\xBB\xBF")) {
-            line.erase(0, 3);
-        }
-        if (line.ends_with('\r')) {
+        if (number == 1) {
+            line = text::stripCr(std::move(line));
+        } else if (line.ends_with('\r')) {
             line.pop_back();
         }
         if (!line.empty() && !parseLine(split(line, '|'))) {
@@ -172,6 +175,8 @@ bool writeFile(const std::filesystem::path& path, const std::string& content, st
     out << content;
     out.close();
     if (!out) {
+        std::error_code rmEc;
+        std::filesystem::remove(temp, rmEc);
         errMsg = "寫入失敗：" + temp.string();
         return false;
     }
@@ -181,7 +186,9 @@ bool writeFile(const std::filesystem::path& path, const std::string& content, st
         ec.clear();
         std::filesystem::copy_file(temp, path, std::filesystem::copy_options::overwrite_existing, ec);
         if (ec) {
-            errMsg = "無法更新檔案：" + path.string();
+            std::error_code rmEc;
+            std::filesystem::remove(temp, rmEc);
+            errMsg = "無法更新檔案：" + path.string() + "（" + ec.message() + "）";
             return false;
         }
         std::filesystem::remove(temp, ec);
@@ -297,7 +304,7 @@ bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMs
         p.shopId = unescape(f[1]);
         p.name = unescape(f[2]);
         if (f.size() == 9) {
-            if (!parseBool(f[6], p.isVegetarian) || !parseInt(f[7], p.spicyLevel)) {
+            if (!parseBool(f[6], p.isVegetarian) || !parseInt(f[7], p.spicyLevel) || p.spicyLevel < 0) {
                 return false;
             }
             p.category = unescape(f[5]);
@@ -331,7 +338,8 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
     std::vector<Delivery> deliveries;
     const bool ok = readLines(paths_.ordersFile, errMsg, [&](const std::vector<std::string>& f) {
         Order o;
-        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) || !tryParseOrderStatus(f[4], o.status)) {
+        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) || o.totalPrice < 0 ||
+            !tryParseOrderStatus(f[4], o.status)) {
             return false;
         }
         o.orderId = unescape(f[0]);
@@ -343,7 +351,7 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
                 const auto part = split(encoded, '^');
                 OrderItem item;
                 if (part.size() != 5 || !parseInt(part[2], item.quantity) || item.quantity < 1 ||
-                    !parseInt(part[3], item.unitPrice)) {
+                    !parseInt(part[3], item.unitPrice) || item.unitPrice < 0) {
                     return false;
                 }
                 item.productId = unescape(part[0]);
@@ -383,7 +391,12 @@ bool Storage::saveOrders(const std::vector<Order>& orders, const std::vector<Del
     }
     std::string content;
     std::size_t matched = 0;
+    std::set<std::string> seenOrderIds;
     for (const auto& o : orders) {
+        if (o.orderId.empty() || !seenOrderIds.insert(o.orderId).second) {
+            errMsg = "訂單缺少 ID 或重複：" + o.orderId;
+            return false;
+        }
         std::vector<std::string> items;
         for (const auto& i : o.items) {
             items.push_back(join({escape(i.productId), escape(i.productName), std::to_string(i.quantity),
@@ -415,16 +428,21 @@ std::string Storage::nextId(const std::string& prefix, const std::vector<std::st
         }
         const char* first = id.data() + prefix.size();
         const char* last = id.data() + id.size();
+        if (std::isdigit(static_cast<unsigned char>(*first)) == 0) {
+            continue;
+        }
         long long value = 0;
         const auto [ptr, ec] = std::from_chars(first, last, value);
         // Only accept IDs whose suffix is entirely digits, e.g. "P0012".
-        if (ec == std::errc{} && ptr == last) {
+        if (ec == std::errc{} && ptr == last && value >= 0) {
             maxNum = std::max(maxNum, value);
         }
     }
 
+    const long long nextNum =
+        (maxNum < std::numeric_limits<long long>::max()) ? (maxNum + 1) : maxNum;
     std::ostringstream oss;
-    oss << prefix << std::setw(4) << std::setfill('0') << (maxNum + 1);
+    oss << prefix << std::setw(4) << std::setfill('0') << nextNum;
     return oss.str();
 }
 

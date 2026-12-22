@@ -593,6 +593,9 @@ bool matchesFilter(const Product& p, const Shop& shop, const std::string& keywor
     if (toLowerAscii(formatDietTag(p)).find(kw) != std::string::npos) {
         return true;
     }
+    if (toLowerAscii(p.allergens).find(kw) != std::string::npos) {
+        return true;
+    }
     return false;
 }
 
@@ -1163,12 +1166,7 @@ std::string buildSellerScreen(const User& currentUser,
     }
     right.push_back(boxDivider(kRightW, ansi::kBorderAmber));
     {
-        long long activeRevenue = 0;
-        for (const auto& o : allShopOrders) {
-            if (o.status != OrderStatus::Cancelled) {
-                activeRevenue += o.totalPrice;
-            }
-        }
+        const long long activeRevenue = calculateShopRevenueStats(allShopOrders, shop.shopId).activeRevenue;
         const int revClamped = static_cast<int>(std::min<long long>(activeRevenue, std::numeric_limits<int>::max()));
         const std::string label = "有效訂單金額";
         const std::string revStr = formatMoney(revClamped);
@@ -1188,6 +1186,7 @@ std::string buildSellerScreen(const User& currentUser,
           << keycap("t", "開關店")
           << keycap("a", "新增")
           << keycap("e 編號", "修改")
+          << keycap("m 編號", "屬性")
           << keycap("u 編號", "上下架")
           << keycap("x 編號", "刪除")
           << keycap("p %", "調價")
@@ -1823,10 +1822,9 @@ void runBuyerMenu(const User& currentUser,
                 statusKind = StatusKind::Error;
             } else {
                 bool clamped = false;
-                for (const auto& ci : nextCart.items) {
+                for (auto& ci : nextCart.items) {
                     if (ci.quantity > kMaxQty) {
-                        std::string ignoreErr;
-                        updateCartQuantity(nextCart, ci.productId, ci.note, kMaxQty, ignoreErr);
+                        ci.quantity = kMaxQty;
                         clamped = true;
                     }
                 }
@@ -2261,6 +2259,67 @@ void runSellerMenu(User& currentUser,
                 continue;
             }
             status = "已更新商品「" + finalName + "」" + formatMoney(finalPrice);
+        } else if (cmd == "m") {
+            std::string idToken;
+            std::string extra;
+            iss >> idToken >> extra;
+            int idx = 0;
+            if (!parseInt(idToken, idx) || !extra.empty() ||
+                idx < 1 || idx > static_cast<int>(shopProducts.size())) {
+                status = "格式錯誤，請輸入: m <商品編號>";
+                statusKind = StatusKind::Error;
+                continue;
+            }
+            const Product& target = *shopProducts[static_cast<std::size_t>(idx - 1)];
+            const std::string targetId = target.productId;
+            const std::string targetName = target.name;
+            const std::string oldCat = target.category;
+            const bool oldVeg = target.isVegetarian;
+            const int oldSpicy = target.spicyLevel;
+            const std::string oldAllergens = target.allergens;
+
+            const std::string catInput = readLineTrimmed(
+                std::string(ansi::kAccent) + "❯ 分類（目前：" + (oldCat.empty() ? "未設定" : oldCat) +
+                "，Enter 保持不變）: " + ansi::kReset);
+            const std::string vegInput = toLowerAscii(readLineTrimmed(
+                std::string(ansi::kAccent) + "❯ 素食（目前：" + (oldVeg ? "yes" : "no") +
+                "，輸入 y/n，Enter 保持不變）: " + ansi::kReset));
+            bool finalVeg = oldVeg;
+            if (!vegInput.empty()) {
+                if (vegInput == "y" || vegInput == "yes" || vegInput == "1" || vegInput == "素") {
+                    finalVeg = true;
+                } else if (vegInput == "n" || vegInput == "no" || vegInput == "0" || vegInput == "否") {
+                    finalVeg = false;
+                } else {
+                    status = "素食選項格式錯誤，請輸入 y 或 n";
+                    statusKind = StatusKind::Error;
+                    continue;
+                }
+            }
+            const std::string spicyInput = readLineTrimmed(
+                std::string(ansi::kAccent) + "❯ 辣度（目前：" + std::to_string(oldSpicy) +
+                "，0 以上整數，Enter 保持不變）: " + ansi::kReset);
+            int finalSpicy = oldSpicy;
+            if (!spicyInput.empty() && (!parseInt(spicyInput, finalSpicy) || finalSpicy < 0)) {
+                status = "辣度必須為 0 以上的整數";
+                statusKind = StatusKind::Error;
+                continue;
+            }
+            const std::string allergenInput = readLineTrimmed(
+                std::string(ansi::kAccent) + "❯ 過敏原（目前：" + (oldAllergens.empty() ? "無" : oldAllergens) +
+                "，Enter 保持不變）: " + ansi::kReset);
+
+            const std::string finalCat = catInput.empty() ? oldCat : catInput;
+            const std::string finalAllergens = allergenInput.empty() ? oldAllergens : allergenInput;
+            std::string errMsg;
+            if (!updateProductMetadata(products, targetId, finalCat, finalVeg, finalSpicy, finalAllergens, errMsg)) {
+                status = errMsg;
+                statusKind = StatusKind::Error;
+                continue;
+            }
+            status = "已更新「" + targetName + "」屬性（分類：" + (finalCat.empty() ? "未設定" : finalCat) +
+                     "｜" + (finalVeg ? "素" : "葷/未標") + "｜辣度 " + std::to_string(finalSpicy) +
+                     "｜過敏原：" + (finalAllergens.empty() ? "無" : finalAllergens) + "）";
         } else if (cmd == "u") {
             std::string idToken;
             std::string extra;
