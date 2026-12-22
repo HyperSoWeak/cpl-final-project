@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common.hpp"
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -43,7 +44,9 @@ void runSellerMenu(User& currentUser,
                    std::vector<Delivery>& deliveries);
 
 // 從 data/raw/*.csv 載入展示用店家與商品（若找不到檔案則回傳內建預設菜單）
-bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts);
+bool loadSeedCatalog(std::vector<Shop>& outShops,
+                     std::vector<Product>& outProducts,
+                     const std::filesystem::path& exePath = {});
 
 // 系統主選單迴圈（串接買家／賣家／外送員模式、登入與註冊，共用同一份即時訂單與商品資料）
 void runMainMenu(std::vector<User>& users,

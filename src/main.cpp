@@ -1,9 +1,10 @@
 #include "common.hpp"
 #include "ui.hpp"
 
+#include <filesystem>
 #include <vector>
 
-int main() {
+int main(int argc, char* argv[]) {
     using namespace cpl::food;
 
     std::vector<User> users = {
@@ -13,7 +14,12 @@ int main() {
     };
     std::vector<Shop> shops;
     std::vector<Product> products;
-    loadSeedCatalog(shops, products);
+
+    const std::filesystem::path exePath =
+        (argc > 0 && argv != nullptr && argv[0] != nullptr)
+            ? std::filesystem::path(argv[0])
+            : std::filesystem::path{};
+    loadSeedCatalog(shops, products, exePath);
 
     std::vector<Order> orders;
     std::vector<Delivery> deliveries;
