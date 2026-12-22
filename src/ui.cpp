@@ -94,12 +94,20 @@ std::uint32_t snowHash(std::uint32_t x) {
 
 std::string renderSnowSky(int rows, int width) {
     const SnowMode mode = currentSnowMode();
-    if (mode == SnowMode::Off || rows <= 0 || width <= 0) {
+    if (rows <= 0 || width <= 0) {
         return "";
+    }
+    if (mode == SnowMode::Off) {
+        std::string sky;
+        for (int row = 0; row < rows; ++row) {
+            sky.append(static_cast<std::size_t>(width), ' ');
+            sky += '\n';
+        }
+        return sky;
     }
     const int tick = snowTick();
     const std::uint32_t threshold = (mode == SnowMode::Blizzard) ? 26u : 12u; // out of 100
-    static constexpr const char* kFlakes[] = {"❄", "❅", "❆", "✻", "·", "✧"};
+    static constexpr const char* kFlakes[] = {"*", ".", "+", "'", "`", "o"};
     static constexpr const char* kColors[] = {ansi::kSnowBright, ansi::kSnowIce, ansi::kSnowDim};
 
     std::ostringstream out;
@@ -128,7 +136,7 @@ std::string renderChristmasLights(int width) {
     static constexpr const char* kLightColors[] = {
         ansi::kXmasRed, ansi::kXmasGold, ansi::kXmasGreen, ansi::kSnowIce
     };
-    static constexpr const char* kBulbs[] = {"●", "✦", "❄", "●"};
+    static constexpr const char* kBulbs[] = {"o", "*", "+", "o"};
 
     std::ostringstream out;
     for (int c = 0; c < width; ++c) {
@@ -136,7 +144,7 @@ std::string renderChristmasLights(int width) {
             const std::size_t idx = static_cast<std::size_t>((c / 5 + tick) % 4);
             out << kLightColors[idx] << kBulbs[idx] << ansi::kReset;
         } else {
-            out << ansi::kBorder << "─" << ansi::kReset;
+            out << ansi::kBorder << "-" << ansi::kReset;
         }
     }
     out << '\n';
@@ -146,16 +154,16 @@ std::string renderChristmasLights(int width) {
 std::string renderSnowGround(int width) {
     const SnowMode mode = currentSnowMode();
     const int tick = snowTick();
-    constexpr int gWidth = 21; // " ★ Merry Christmas ★ "
+    constexpr int gWidth = 21; // " * Merry Christmas * "
     const int side = std::max(0, (width - gWidth) / 2);
     const int rightSide = std::max(0, width - gWidth - side);
 
     auto makeSide = [&](int len, int offset) {
         std::ostringstream s;
-        static constexpr const char* kFlakes[] = {"·", "❄", " ", "❅", " ", "·", " ", "❆"};
+        static constexpr const char* kFlakes[] = {".", "*", " ", "+", " ", ".", " ", "'"};
         for (int i = 0; i < len; ++i) {
             if (mode == SnowMode::Off) {
-                s << ansi::kBorder << "─" << ansi::kReset;
+                s << ansi::kBorder << "-" << ansi::kReset;
             } else {
                 const std::size_t idx = static_cast<std::size_t>((i + offset + tick) % 8);
                 const char* color = (idx == 1 || idx == 3 || idx == 7) ? ansi::kSnowIce : ansi::kSnowDim;
@@ -166,8 +174,8 @@ std::string renderSnowGround(int width) {
     };
 
     return makeSide(side, 0) +
-           std::string(ansi::kXmasGold) + ansi::kBold + " ★ " + ansi::kXmasRed + "Merry " +
-           ansi::kXmasGreen + "Christmas" + ansi::kXmasGold + " ★ " + ansi::kReset +
+           std::string(ansi::kXmasGold) + ansi::kBold + " * " + ansi::kXmasRed + "Merry " +
+           ansi::kXmasGreen + "Christmas" + ansi::kXmasGold + " * " + ansi::kReset +
            makeSide(rightSide, 4) + "\n";
 }
 
@@ -476,9 +484,9 @@ std::string boxRow(const std::string& content, int innerWidth, const char* borde
 
 std::string renderBanner(const std::string& subtitle, const std::string& rightMeta) {
     ++snowTick();
-    const std::string leftPart = std::string(ansi::kSnowIce) + "  ❄ " + ansi::kBold + ansi::kSnowBright +
+    const std::string leftPart = std::string(ansi::kSnowIce) + "  * " + ansi::kBold + ansi::kSnowBright +
                                  "NTU Food Delivery" + ansi::kReset + ansi::kBannerBg +
-                                 ansi::kSnowIce + " ❄" + ansi::kSnowBright + "  •  " + subtitle;
+                                 ansi::kSnowIce + " *" + ansi::kSnowBright + "  •  " + subtitle;
     const std::string rightPart = rightMeta + "  ";
     const int maxLeft = std::max(10, kTotalW - visibleWidth(rightPart) - 2);
     const std::string fitLeft = truncateToWidth(leftPart, maxLeft);
@@ -637,7 +645,7 @@ void renderSideBySide(std::ostringstream& frame,
             const std::uint32_t h = snowHash(static_cast<std::uint32_t>(i + 17 - tick + 1000) * 2654435761u);
             const std::uint32_t thresh = (mode == SnowMode::Blizzard) ? 55u : 28u;
             if ((h % 100u) < thresh) {
-                static constexpr const char* kFlakes[] = {"❄", "·", "❅", "✧"};
+                static constexpr const char* kFlakes[] = {"*", ".", "+", "o"};
                 const char* flake = kFlakes[(h >> 8) % 4u];
                 const char* col = ((h >> 12) % 2u == 0) ? ansi::kSnowBright : ansi::kSnowIce;
                 gap = ((h >> 14) % 2u == 0)
@@ -1730,13 +1738,18 @@ std::string buildMainMenuScreen(const User& activeBuyer,
         const int t = snowTick();
         const char* o1 = (t % 2 == 0) ? ansi::kXmasRed : ansi::kXmasGold;
         const char* o2 = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowIce;
-        right.push_back(boxRow(std::string(ansi::kXmasGold) + "      ★     " + ansi::kReset +
+        const char* star = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowBright;
+        // Pure 1-cell ASCII tree so alignment is strictly straight on every terminal.
+        right.push_back(boxRow(std::string("   ") + star + ansi::kBold + "*" + ansi::kReset + "     " +
                                ansi::kMuted + "聖誕限定下雪版" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
-        right.push_back(boxRow(std::string(ansi::kXmasGreen) + "    ▲" + o1 + "●" + ansi::kXmasGreen + "▲    " + ansi::kReset +
-                               ansi::kMuted + "輸入 * 切換雪景，Enter 看雪" + ansi::kReset,
+        right.push_back(boxRow(std::string("  ") + ansi::kXmasGreen + "/" + o1 + "o" + ansi::kXmasGreen + "\\" + ansi::kReset + "    " +
+                               ansi::kMuted + "按 Enter 更新雪景" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
-        right.push_back(boxRow(std::string(ansi::kXmasGreen) + "  ▲" + o2 + "✦" + ansi::kXmasGreen + "▲" + o1 + "●" + ansi::kXmasGreen + "▲  " + ansi::kReset +
+        right.push_back(boxRow(std::string(" ") + ansi::kXmasGreen + "/" + o2 + "*" + ansi::kXmasGreen + "+" + o1 + "o" + ansi::kXmasGreen + "\\" + ansi::kReset + "   " +
+                               ansi::kMuted + "輸入 * 切換飄雪／暴風雪" + ansi::kReset,
+                               kRightW, ansi::kBorderCart));
+        right.push_back(boxRow(std::string("  ") + ansi::kPrice + "|#|" + ansi::kReset + "    " +
                                ansi::kMuted + "三個角色共用即時訂單資料" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
     }
