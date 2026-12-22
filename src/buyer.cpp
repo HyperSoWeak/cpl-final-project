@@ -2,15 +2,20 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <chrono>
-#include <cmath>
 #include <ctime>
 #include <iomanip>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <random>
 #include <ranges>
 #include <sstream>
+#include <string_view>
+#include <system_error>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace cpl::food {
@@ -114,24 +119,23 @@ bool removeCartLine(Cart& cart,
     return true;
 }
 
-std::string generateNextPrefixedId(const std::string& prefix,
+std::string generateNextPrefixedId(std::string_view prefix,
                                    const std::vector<std::string>& ids) {
-    int maxNum = 0;
+    long long maxNum = 0;
     for (const auto& id : ids) {
-        if (id.rfind(prefix, 0) == 0 && id.size() > prefix.size()) {
-            const std::string numPart = id.substr(prefix.size());
-            bool allDigits = !numPart.empty() &&
-                             std::all_of(numPart.begin(), numPart.end(),
-                                         [](unsigned char ch) { return std::isdigit(ch) != 0; });
-            if (allDigits) {
-                try {
-                    const int val = std::stoi(numPart);
-                    if (val > maxNum) {
-                        maxNum = val;
-                    }
-                } catch (...) {
-                }
-            }
+        if (!id.starts_with(prefix) || id.size() == prefix.size()) {
+            continue;
+        }
+        const char* first = id.data() + prefix.size();
+        const char* last = id.data() + id.size();
+        if (std::isdigit(static_cast<unsigned char>(*first)) == 0) {
+            continue;
+        }
+        long long value = 0;
+        const auto [ptr, ec] = std::from_chars(first, last, value);
+        if (ec == std::errc{} && ptr == last &&
+            value > maxNum && value < std::numeric_limits<long long>::max()) {
+            maxNum = value;
         }
     }
     std::ostringstream oss;
@@ -139,19 +143,19 @@ std::string generateNextPrefixedId(const std::string& prefix,
     return oss.str();
 }
 
-std::string toLowerAscii(const std::string& input) {
-    std::string out = input;
+std::string toLowerAscii(std::string_view input) {
+    std::string out(input);
     for (char& ch : out) {
         ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
     return out;
 }
 
-bool containsKeywordCaseInsensitive(const std::string& text, const std::string& keyword) {
-    if (keyword.empty()) {
+bool containsLoweredKeyword(std::string_view text, std::string_view loweredKeyword) {
+    if (loweredKeyword.empty()) {
         return true;
     }
-    return toLowerAscii(text).find(toLowerAscii(keyword)) != std::string::npos;
+    return toLowerAscii(text).find(loweredKeyword) != std::string::npos;
 }
 
 } // namespace
@@ -235,7 +239,7 @@ bool addToCart(Cart& cart,
     newItem.unitPrice = product.price;
     newItem.quantity = quantity;
     newItem.note = note;
-    cart.items.push_back(newItem);
+    cart.items.push_back(std::move(newItem));
     return true;
 }
 
@@ -311,7 +315,7 @@ bool checkoutCart(const std::string& buyerId,
         oItem.unitPrice = cItem.unitPrice;
         oItem.note = cItem.note;
         computedTotal += static_cast<long long>(cItem.unitPrice) * static_cast<long long>(cItem.quantity);
-        orderItems.push_back(oItem);
+        orderItems.push_back(std::move(oItem));
     }
 
     if (computedTotal > static_cast<long long>(std::numeric_limits<int>::max())) {
@@ -349,9 +353,9 @@ bool checkoutCart(const std::string& buyerId,
     // 待 seller/driver/storage 串接時，請與組員確認是否補 DeliveryStatus::Unassigned。
     newDelivery.deliveryStatus = DeliveryStatus::Assigned;
 
-    orders.push_back(newOrder);
-    deliveries.push_back(newDelivery);
     createdOrder = newOrder;
+    orders.push_back(std::move(newOrder));
+    deliveries.push_back(std::move(newDelivery));
 
     clearCart(cart);
     return true;
@@ -366,6 +370,98 @@ std::vector<Order> getOrdersByBuyer(const std::vector<Order>& orders,
         }
     }
     return result;
+}
+
+bool cancelBuyerOrder(const std::string& buyerId,
+                      Order& order,
+                      Delivery& delivery,
+                      std::string& errMsg) {
+    errMsg.clear();
+    if (buyerId.empty()) {
+        errMsg = "買家帳號資訊無效，無法取消訂單。";
+        return false;
+    }
+    if (order.buyerId != buyerId) {
+        errMsg = "僅能取消屬於自己的訂單。";
+        return false;
+    }
+    if (delivery.orderId != order.orderId) {
+        errMsg = "外送紀錄與訂單編號不相符，無法取消訂單。";
+        return false;
+    }
+    if (order.status != OrderStatus::PendingSeller) {
+        errMsg = "僅限待賣家確認（PendingSeller）的訂單可由買家取消。";
+        return false;
+    }
+
+    order.status = OrderStatus::Cancelled;
+    delivery.deliveryStatus = DeliveryStatus::Cancelled;
+    return true;
+}
+
+BuyerOrderStats summarizeBuyerOrders(const std::vector<Order>& orders,
+                                     const std::string& buyerId) {
+    BuyerOrderStats stats;
+    if (buyerId.empty()) {
+        return stats;
+    }
+
+    std::map<std::string, int> shopCounts;
+    for (const auto& order : orders) {
+        if (order.buyerId != buyerId) {
+            continue;
+        }
+        ++stats.totalOrders;
+        if (order.status == OrderStatus::Cancelled) {
+            ++stats.cancelledOrders;
+            continue;
+        }
+        if (order.status == OrderStatus::Completed) {
+            ++stats.completedOrders;
+        } else {
+            ++stats.activeOrders;
+        }
+        stats.totalSpend += static_cast<long long>(order.totalPrice);
+        if (!order.shopId.empty()) {
+            ++shopCounts[order.shopId];
+        }
+    }
+
+    int bestCount = 0;
+    for (const auto& [shopId, count] : shopCounts) {
+        if (count > bestCount) {
+            bestCount = count;
+            stats.favoriteShopId = shopId;
+        }
+    }
+    return stats;
+}
+
+std::vector<Product> sortProducts(const std::vector<Product>& products,
+                                  ProductSortOrder order) {
+    std::vector<Product> sorted = products;
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [order](const Product& a, const Product& b) {
+                         switch (order) {
+                             case ProductSortOrder::PriceAsc:
+                                 if (a.price != b.price) {
+                                     return a.price < b.price;
+                                 }
+                                 return a.productId < b.productId;
+                             case ProductSortOrder::PriceDesc:
+                                 if (a.price != b.price) {
+                                     return a.price > b.price;
+                                 }
+                                 return a.productId < b.productId;
+                             case ProductSortOrder::NameAsc:
+                                 if (a.name != b.name) {
+                                     return a.name < b.name;
+                                 }
+                                 return a.productId < b.productId;
+                         }
+                         return a.productId < b.productId;
+                     });
+    return sorted;
 }
 
 // ==========================================
@@ -468,12 +564,13 @@ std::vector<std::pair<std::string, int>> calculateGroupSplit(const GroupOrder& g
 std::vector<Shop> searchOpenShopsByKeyword(const std::vector<Shop>& shops,
                                            const std::string& keyword) {
     std::vector<Shop> result;
+    const std::string loweredKeyword = toLowerAscii(keyword);
     for (const auto& shop : shops) {
         if (!shop.isOpen) {
             continue;
         }
-        if (containsKeywordCaseInsensitive(shop.name, keyword) ||
-            containsKeywordCaseInsensitive(shop.address, keyword)) {
+        if (containsLoweredKeyword(shop.name, loweredKeyword) ||
+            containsLoweredKeyword(shop.address, loweredKeyword)) {
             result.push_back(shop);
         }
     }
@@ -485,6 +582,7 @@ std::vector<Product> searchAvailableProducts(const std::vector<Product>& product
                                              int maxPrice,
                                              const std::string& shopId) {
     std::vector<Product> result;
+    const std::string loweredKeyword = toLowerAscii(keyword);
     for (const auto& product : products) {
         if (!product.isAvailable) {
             continue;
@@ -495,7 +593,7 @@ std::vector<Product> searchAvailableProducts(const std::vector<Product>& product
         if (maxPrice >= 0 && product.price > maxPrice) {
             continue;
         }
-        if (containsKeywordCaseInsensitive(product.name, keyword)) {
+        if (containsLoweredKeyword(product.name, loweredKeyword)) {
             result.push_back(product);
         }
     }
@@ -526,9 +624,10 @@ bool toggleFavoriteShop(BuyerPreferences& prefs,
 std::vector<Shop> getFavoriteShops(const std::vector<Shop>& shops,
                                    const BuyerPreferences& prefs) {
     std::vector<Shop> result;
+    std::unordered_set<std::string_view> favoriteIds(
+        prefs.favoriteShopIds.begin(), prefs.favoriteShopIds.end());
     for (const auto& shop : shops) {
-        if (std::ranges::find(prefs.favoriteShopIds, shop.shopId) !=
-            prefs.favoriteShopIds.end()) {
+        if (favoriteIds.contains(shop.shopId)) {
             result.push_back(shop);
         }
     }
@@ -574,11 +673,18 @@ bool reorderLastOrder(const std::string& buyerId,
         return false;
     }
 
+    std::unordered_map<std::string_view, const Product*> productById;
+    productById.reserve(products.size());
+    for (const auto& product : products) {
+        productById.try_emplace(product.productId, &product);
+    }
+
     for (const auto& oldItem : lastOrder->items) {
-        auto prodIt = std::ranges::find(products, oldItem.productId, &Product::productId);
-        if (prodIt != products.end() && prodIt->isAvailable && prodIt->shopId == lastOrder->shopId) {
+        auto prodIt = productById.find(oldItem.productId);
+        if (prodIt != productById.end() && prodIt->second->isAvailable &&
+            prodIt->second->shopId == lastOrder->shopId) {
             std::string itemErr;
-            if (addToCart(cart, *prodIt, oldItem.quantity, oldItem.note, itemErr)) {
+            if (addToCart(cart, *prodIt->second, oldItem.quantity, oldItem.note, itemErr)) {
                 ++addedItemCount;
             }
         }
@@ -604,6 +710,11 @@ bool recordGroupMemberPayment(GroupOrder& groupOrder,
     auto memberIt = std::ranges::find(groupOrder.members, memberId, &GroupOrderMember::memberId);
     if (memberIt == groupOrder.members.end()) {
         errMsg = "團體訂單中找不到成員（" + memberId + "）。";
+        return false;
+    }
+
+    if (quantityWouldOverflow(memberIt->paidAmount, paidAmount)) {
+        errMsg = "累計付款金額過大，無法記錄。";
         return false;
     }
 
@@ -662,35 +773,46 @@ std::vector<Product> filterProductsByDietPreferences(const std::vector<Product>&
                                                      const std::vector<ProductDietInfo>& dietInfos,
                                                      const BuyerPreferences& prefs,
                                                      int maxSpicyLevel) {
+    std::unordered_map<std::string_view, const ProductDietInfo*> dietById;
+    dietById.reserve(dietInfos.size());
+    for (const auto& info : dietInfos) {
+        dietById.try_emplace(info.productId, &info);
+    }
+
+    std::vector<std::string> loweredAvoided;
+    loweredAvoided.reserve(prefs.avoidedAllergens.size());
+    for (const auto& avoided : prefs.avoidedAllergens) {
+        if (!avoided.empty()) {
+            loweredAvoided.push_back(toLowerAscii(avoided));
+        }
+    }
+
     std::vector<Product> safeProducts;
     for (const auto& product : products) {
         if (!product.isAvailable) {
             continue;
         }
 
-        auto infoIt = std::ranges::find(dietInfos, product.productId, &ProductDietInfo::productId);
-
-        if (infoIt == dietInfos.end()) {
+        auto infoIt = dietById.find(product.productId);
+        if (infoIt == dietById.end()) {
             if (!prefs.vegetarianOnly && prefs.avoidedAllergens.empty()) {
                 safeProducts.push_back(product);
             }
             continue;
         }
 
-        if (prefs.vegetarianOnly && !infoIt->isVegetarian) {
+        const ProductDietInfo& info = *infoIt->second;
+        if (prefs.vegetarianOnly && !info.isVegetarian) {
             continue;
         }
-        if (maxSpicyLevel >= 0 && infoIt->spicyLevel > maxSpicyLevel) {
+        if (maxSpicyLevel >= 0 && info.spicyLevel > maxSpicyLevel) {
             continue;
         }
 
         bool hasAvoidedAllergen = false;
-        for (const auto& avoided : prefs.avoidedAllergens) {
-            if (avoided.empty()) {
-                continue;
-            }
-            for (const auto& allergen : infoIt->allergens) {
-                if (containsKeywordCaseInsensitive(allergen, avoided)) {
+        for (const auto& avoided : loweredAvoided) {
+            for (const auto& allergen : info.allergens) {
+                if (containsLoweredKeyword(allergen, avoided)) {
                     hasAvoidedAllergen = true;
                     break;
                 }
@@ -714,35 +836,47 @@ CartDietSummary evaluateCartDietAndNutrition(const Cart& cart,
                                              int calorieWarningLimit) {
     CartDietSummary summary;
 
+    std::unordered_map<std::string_view, const ProductDietInfo*> dietById;
+    dietById.reserve(dietInfos.size());
+    for (const auto& info : dietInfos) {
+        dietById.try_emplace(info.productId, &info);
+    }
+
+    std::vector<std::string> loweredAvoided;
+    loweredAvoided.reserve(prefs.avoidedAllergens.size());
+    for (const auto& avoided : prefs.avoidedAllergens) {
+        if (!avoided.empty()) {
+            loweredAvoided.push_back(toLowerAscii(avoided));
+        }
+    }
+
     for (const auto& item : cart.items) {
-        auto infoIt = std::ranges::find(dietInfos, item.productId, &ProductDietInfo::productId);
-        if (infoIt == dietInfos.end()) {
+        auto infoIt = dietById.find(item.productId);
+        if (infoIt == dietById.end()) {
             summary.unknownCalorieItemCount += item.quantity;
             continue;
         }
 
-        if (infoIt->caloriesKcal >= 0) {
+        const ProductDietInfo& info = *infoIt->second;
+        if (info.caloriesKcal >= 0) {
             summary.totalKnownCalories = clampToInt(
                 static_cast<long long>(summary.totalKnownCalories) +
-                static_cast<long long>(infoIt->caloriesKcal) * static_cast<long long>(item.quantity));
+                static_cast<long long>(info.caloriesKcal) * static_cast<long long>(item.quantity));
         } else {
             summary.unknownCalorieItemCount += item.quantity;
         }
 
-        if (prefs.vegetarianOnly && !infoIt->isVegetarian) {
+        if (prefs.vegetarianOnly && !info.isVegetarian) {
             summary.warningMessages.push_back("飲食提醒：「" + item.productName + "」非素食餐點。");
         }
 
-        if (infoIt->spicyLevel >= 2) {
+        if (info.spicyLevel >= 2) {
             summary.warningMessages.push_back("辣度提醒：「" + item.productName + "」為中辣以上餐點。");
         }
 
-        for (const auto& avoided : prefs.avoidedAllergens) {
-            if (avoided.empty()) {
-                continue;
-            }
-            for (const auto& allergen : infoIt->allergens) {
-                if (containsKeywordCaseInsensitive(allergen, avoided)) {
+        for (const auto& avoided : loweredAvoided) {
+            for (const auto& allergen : info.allergens) {
+                if (containsLoweredKeyword(allergen, avoided)) {
                     summary.warningMessages.push_back(
                         "過敏原警告：「" + item.productName + "」含有「" + allergen + "」。");
                 }
@@ -785,17 +919,23 @@ std::vector<MealComboRecommendation> recommendBudgetMealCombos(
     const auto shopMenu = getAvailableProductsByShop(products, shopId);
     const auto safeMenu = filterProductsByDietPreferences(shopMenu, dietInfos, prefs, maxSpicyLevel);
 
+    std::unordered_map<std::string_view, MealRole> roleById;
+    roleById.reserve(roleTags.size());
+    for (const auto& tag : roleTags) {
+        roleById.try_emplace(tag.productId, tag.role);
+    }
+
     std::vector<Product> mains;
     std::vector<Product> drinks;
 
     for (const auto& prod : safeMenu) {
-        auto tagIt = std::ranges::find(roleTags, prod.productId, &ProductRoleTag::productId);
-        if (tagIt == roleTags.end()) {
+        auto tagIt = roleById.find(prod.productId);
+        if (tagIt == roleById.end()) {
             continue;
         }
-        if (tagIt->role == MealRole::Main) {
+        if (tagIt->second == MealRole::Main) {
             mains.push_back(prod);
-        } else if (tagIt->role == MealRole::Drink) {
+        } else if (tagIt->second == MealRole::Drink) {
             drinks.push_back(prod);
         }
     }
@@ -817,7 +957,10 @@ std::vector<MealComboRecommendation> recommendBudgetMealCombos(
                   if (a.comboPrice != b.comboPrice) {
                       return a.comboPrice > b.comboPrice;
                   }
-                  return a.mainProduct.productId < b.mainProduct.productId;
+                  if (a.mainProduct.productId != b.mainProduct.productId) {
+                      return a.mainProduct.productId < b.mainProduct.productId;
+                  }
+                  return a.drinkProduct.productId < b.drinkProduct.productId;
               });
 
     if (recommendations.size() > maxResults) {
@@ -886,19 +1029,20 @@ AddOnRecommendation suggestItemsForThreshold(const Cart& cart,
 std::vector<CrossOrderDebtSummary> calculateCrossOrderDebts(
     const std::vector<GroupOrder>& groupOrders) {
     std::vector<CrossOrderDebtSummary> summaries;
+    std::unordered_map<std::string_view, std::size_t> indexByMember;
     for (const auto& g : groupOrders) {
         for (const auto& m : g.members) {
-            auto it = std::ranges::find(summaries, m.memberId, &CrossOrderDebtSummary::memberId);
-            if (it == summaries.end()) {
+            auto [it, inserted] = indexByMember.try_emplace(m.memberId, summaries.size());
+            if (inserted) {
                 summaries.push_back(CrossOrderDebtSummary{m.memberId, 0, 0, 0});
-                it = std::prev(summaries.end());
             }
+            auto& entry = summaries[it->second];
             const long long owed = static_cast<long long>(m.subtotal());
             const long long paid = static_cast<long long>(m.paidAmount);
-            it->totalOwed += owed;
-            it->totalPaid += paid;
-            const long long diff = it->totalOwed - it->totalPaid;
-            it->totalUnpaid = diff > 0 ? diff : 0;
+            entry.totalOwed += owed;
+            entry.totalPaid += paid;
+            const long long diff = entry.totalOwed - entry.totalPaid;
+            entry.totalUnpaid = diff > 0 ? diff : 0;
         }
     }
     return summaries;
@@ -985,11 +1129,18 @@ bool applyFavoritePresetComboToCart(const BuyerPreferences& prefs,
         return false;
     }
 
+    std::unordered_map<std::string_view, const Product*> productById;
+    productById.reserve(products.size());
+    for (const auto& product : products) {
+        productById.try_emplace(product.productId, &product);
+    }
+
     for (const auto& savedItem : comboIt->items) {
-        auto prodIt = std::ranges::find(products, savedItem.productId, &Product::productId);
-        if (prodIt != products.end() && prodIt->isAvailable && prodIt->shopId == comboIt->shopId) {
+        auto prodIt = productById.find(savedItem.productId);
+        if (prodIt != productById.end() && prodIt->second->isAvailable &&
+            prodIt->second->shopId == comboIt->shopId) {
             std::string itemErr;
-            if (addToCart(cart, *prodIt, savedItem.quantity, savedItem.note, itemErr)) {
+            if (addToCart(cart, *prodIt->second, savedItem.quantity, savedItem.note, itemErr)) {
                 ++addedCount;
             }
         }
@@ -1012,16 +1163,14 @@ std::vector<ShopDeliveryFeeOption> sortOpenShopsByDeliveryFee(
     const int safeBase = std::max(0, baseFee);
     const int safePerItem = std::max(0, perFeePerItem);
     const int safeCount = std::max(0, itemCount);
+    const long long totalFee =
+        static_cast<long long>(safeBase) +
+        static_cast<long long>(safePerItem) * static_cast<long long>(safeCount);
+    const int fee = clampToInt(totalFee);
     for (const auto& s : shops) {
         if (!s.isOpen) {
             continue;
         }
-        const long long totalFee =
-            static_cast<long long>(safeBase) +
-            static_cast<long long>(safePerItem) * static_cast<long long>(safeCount);
-        const int fee = totalFee > static_cast<long long>(std::numeric_limits<int>::max())
-                            ? std::numeric_limits<int>::max()
-                            : static_cast<int>(totalFee);
         options.push_back(ShopDeliveryFeeOption{s, fee});
     }
     std::sort(options.begin(), options.end(),
@@ -1141,8 +1290,8 @@ int calculateDiscountedDeliveryFee(LoyaltyTier tier, int originalDeliveryFee) {
 void earnPointsFromOrder(BuyerLoyaltyAccount& account, int orderPaidAmount) {
     if (orderPaidAmount > 0) {
         account.cumulativeSpend += static_cast<long long>(orderPaidAmount);
-        const int earned = (orderPaidAmount / 100) * 10;
-        account.pointsBalance += earned;
+        const long long earned = static_cast<long long>(orderPaidAmount / 100) * 10LL;
+        account.pointsBalance = clampToInt(static_cast<long long>(account.pointsBalance) + earned);
     }
     account.tier = computeLoyaltyTier(account.cumulativeSpend);
 }

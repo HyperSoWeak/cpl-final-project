@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common.hpp"
+#include "storage.hpp"
 #include <string>
 #include <vector>
 
@@ -44,6 +45,18 @@ void runSellerMenu(User& currentUser,
 
 // 從 data/raw/*.csv 載入展示用店家與商品（若找不到檔案則回傳內建預設菜單）
 bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts);
+
+// 僅從 data/raw/*.csv 補載 UI 顯示用中繼資料（分類、素食、辣度、過敏原），不覆蓋已載入的 shops/products
+void loadSeedMetadataOnly(const std::vector<Shop>& shops, const std::vector<Product>& products);
+
+// 透過 Storage 一次保存所有系統資料（users、shops、products、orders 與 deliveries）
+bool saveAllData(const Storage& storage,
+                 const std::vector<User>& users,
+                 const std::vector<Shop>& shops,
+                 const std::vector<Product>& products,
+                 const std::vector<Order>& orders,
+                 const std::vector<Delivery>& deliveries,
+                 std::string& errMsg);
 
 // 系統主選單迴圈（串接買家／賣家／外送員模式、登入與註冊，共用同一份即時訂單與商品資料）
 void runMainMenu(std::vector<User>& users,
