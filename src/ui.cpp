@@ -7,13 +7,18 @@
 #include "text.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace cpl::food {
@@ -63,14 +68,35 @@ enum class SnowMode {
     Off
 };
 
-SnowMode& currentSnowMode() {
-    static SnowMode mode = SnowMode::Gentle;
+std::atomic<SnowMode>& currentSnowModeAtomic() {
+    static std::atomic<SnowMode> mode{SnowMode::Gentle};
     return mode;
 }
 
-int& snowTick() {
-    static int tick = 0;
+SnowMode currentSnowMode() {
+    return currentSnowModeAtomic().load(std::memory_order_relaxed);
+}
+
+void setSnowMode(SnowMode mode) {
+    currentSnowModeAtomic().store(mode, std::memory_order_relaxed);
+}
+
+std::atomic<int>& snowTickAtomic() {
+    static std::atomic<int> tick{0};
     return tick;
+}
+
+int snowTick() {
+    return snowTickAtomic().load(std::memory_order_relaxed);
+}
+
+int advanceSnowTick() {
+    return snowTickAtomic().fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+std::mutex& consoleMutex() {
+    static std::mutex mtx;
+    return mtx;
 }
 
 const char* snowModeLabel(SnowMode mode) {
@@ -92,43 +118,52 @@ std::uint32_t snowHash(std::uint32_t x) {
     return x;
 }
 
-std::string renderSnowSky(int rows, int width) {
-    const SnowMode mode = currentSnowMode();
-    if (mode == SnowMode::Off || rows <= 0 || width <= 0) {
+// Renders strictly 1-cell ASCII snow glyphs so every terminal wraps identically.
+std::string renderSnowSkyRow(int row, int width, int tick, SnowMode mode) {
+    if (width <= 0) {
         return "";
     }
-    const int tick = snowTick();
-    const std::uint32_t threshold = (mode == SnowMode::Blizzard) ? 26u : 12u; // out of 100
-    static constexpr const char* kFlakes[] = {"❄", "❅", "❆", "✻", "·", "✧"};
+    if (mode == SnowMode::Off) {
+        return std::string(static_cast<std::size_t>(width), ' ');
+    }
+    const std::uint32_t threshold = (mode == SnowMode::Blizzard) ? 24u : 11u; // out of 100
+    static constexpr char kFlakes[] = {'*', '.', '+', '\'', '`', 'o'};
     static constexpr const char* kColors[] = {ansi::kSnowBright, ansi::kSnowIce, ansi::kSnowDim};
 
     std::ostringstream out;
-    for (int r = 0; r < rows; ++r) {
-        const int drift = ((tick + r) % 4 < 2) ? 1 : -1;
-        for (int c = 0; c < width; ++c) {
-            // Shift coordinate upward with tick so flakes visually fall downward each frame.
-            const std::uint32_t sx = static_cast<std::uint32_t>((c - tick - drift + 1000) % 1000);
-            const std::uint32_t sy = static_cast<std::uint32_t>((r - tick + 1000) % 1000);
-            const std::uint32_t h = snowHash(sx * 73856093u ^ sy * 19349663u);
-            if ((h % 100u) < threshold) {
-                const char* flake = kFlakes[(h >> 8) % 6u];
-                const char* color = kColors[(h >> 12) % 3u];
-                out << color << flake << ansi::kReset;
-            } else {
-                out << ' ';
-            }
+    const int drift = ((tick + row) % 4 < 2) ? 1 : -1;
+    for (int c = 0; c < width; ++c) {
+        // Shift coordinate upward with tick so flakes visually fall downward each frame.
+        const std::uint32_t sx = static_cast<std::uint32_t>((c - tick - drift + 1000) % 1000);
+        const std::uint32_t sy = static_cast<std::uint32_t>((row - tick + 1000) % 1000);
+        const std::uint32_t h = snowHash(sx * 73856093u ^ sy * 19349663u);
+        if ((h % 100u) < threshold) {
+            const char flake = kFlakes[(h >> 8) % 6u];
+            const char* color = kColors[(h >> 12) % 3u];
+            out << color << flake << ansi::kReset;
+        } else {
+            out << ' ';
         }
-        out << '\n';
     }
     return out.str();
 }
 
-std::string renderChristmasLights(int width) {
+std::string renderSnowSky(int rows, int width) {
+    const SnowMode mode = currentSnowMode();
     const int tick = snowTick();
+    std::ostringstream out;
+    for (int r = 0; r < rows; ++r) {
+        out << renderSnowSkyRow(r, width, tick, mode) << '\n';
+    }
+    return out.str();
+}
+
+// Strictly single-width ASCII bulbs so column count is always exact.
+std::string renderChristmasLightsRow(int width, int tick) {
     static constexpr const char* kLightColors[] = {
         ansi::kXmasRed, ansi::kXmasGold, ansi::kXmasGreen, ansi::kSnowIce
     };
-    static constexpr const char* kBulbs[] = {"●", "✦", "❄", "●"};
+    static constexpr char kBulbs[] = {'o', '*', '+', 'o'};
 
     std::ostringstream out;
     for (int c = 0; c < width; ++c) {
@@ -136,26 +171,29 @@ std::string renderChristmasLights(int width) {
             const std::size_t idx = static_cast<std::size_t>((c / 5 + tick) % 4);
             out << kLightColors[idx] << kBulbs[idx] << ansi::kReset;
         } else {
-            out << ansi::kBorder << "─" << ansi::kReset;
+            out << ansi::kBorder << "-" << ansi::kReset;
         }
     }
-    out << '\n';
     return out.str();
+}
+
+std::string renderChristmasLights(int width) {
+    return renderChristmasLightsRow(width, snowTick()) + '\n';
 }
 
 std::string renderSnowGround(int width) {
     const SnowMode mode = currentSnowMode();
     const int tick = snowTick();
-    constexpr int gWidth = 21; // " ★ Merry Christmas ★ "
+    constexpr int gWidth = 21; // " * Merry Christmas * "
     const int side = std::max(0, (width - gWidth) / 2);
     const int rightSide = std::max(0, width - gWidth - side);
 
     auto makeSide = [&](int len, int offset) {
         std::ostringstream s;
-        static constexpr const char* kFlakes[] = {"·", "❄", " ", "❅", " ", "·", " ", "❆"};
+        static constexpr char kFlakes[] = {'.', '*', ' ', '+', ' ', '.', ' ', '\''};
         for (int i = 0; i < len; ++i) {
             if (mode == SnowMode::Off) {
-                s << ansi::kBorder << "─" << ansi::kReset;
+                s << ansi::kBorder << "-" << ansi::kReset;
             } else {
                 const std::size_t idx = static_cast<std::size_t>((i + offset + tick) % 8);
                 const char* color = (idx == 1 || idx == 3 || idx == 7) ? ansi::kSnowIce : ansi::kSnowDim;
@@ -166,10 +204,85 @@ std::string renderSnowGround(int width) {
     };
 
     return makeSide(side, 0) +
-           std::string(ansi::kXmasGold) + ansi::kBold + " ★ " + ansi::kXmasRed + "Merry " +
-           ansi::kXmasGreen + "Christmas" + ansi::kXmasGold + " ★ " + ansi::kReset +
+           std::string(ansi::kXmasGold) + ansi::kBold + " * " + ansi::kXmasRed + "Merry " +
+           ansi::kXmasGreen + "Christmas" + ansi::kXmasGold + " * " + ansi::kReset +
            makeSide(rightSide, 4) + "\n";
 }
+
+// Pure C++23 background animator that updates only the snow sky (rows 1-2) and
+// twinkling lights bar (row 4) while std::getline waits for user input.
+// Uses ANSI save/restore cursor so the user's typing line is never disturbed.
+class ScopedSnowAnimator {
+public:
+    explicit ScopedSnowAnimator(int width, bool animateTree = false)
+        : width_(width), animateTree_(animateTree) {
+        if (currentSnowMode() == SnowMode::Off) {
+            return;
+        }
+        worker_ = std::thread([this] { run(); });
+    }
+
+    ~ScopedSnowAnimator() {
+        {
+            std::lock_guard<std::mutex> lock(stateMtx_);
+            stop_ = true;
+        }
+        cv_.notify_all();
+        if (worker_.joinable()) {
+            worker_.join();
+        }
+    }
+
+    ScopedSnowAnimator(const ScopedSnowAnimator&) = delete;
+    ScopedSnowAnimator& operator=(const ScopedSnowAnimator&) = delete;
+
+private:
+    void run() {
+        std::unique_lock<std::mutex> lock(stateMtx_);
+        while (!stop_) {
+            const SnowMode mode = currentSnowMode();
+            const auto interval = (mode == SnowMode::Blizzard)
+                                      ? std::chrono::milliseconds(260)
+                                      : std::chrono::milliseconds(460);
+            if (cv_.wait_for(lock, interval, [this] { return stop_; })) {
+                break;
+            }
+            const SnowMode activeMode = currentSnowMode();
+            if (activeMode == SnowMode::Off) {
+                continue;
+            }
+            const int t = advanceSnowTick();
+            std::ostringstream patch;
+            patch << "\x1b[?25l\x1b[s"
+                  << "\x1b[1;1H" << renderSnowSkyRow(0, width_, t, activeMode)
+                  << "\x1b[2;1H" << renderSnowSkyRow(1, width_, t, activeMode)
+                  << "\x1b[4;1H" << renderChristmasLightsRow(width_, t);
+            if (animateTree_) {
+                const char* o1 = (t % 2 == 0) ? ansi::kXmasRed : ansi::kXmasGold;
+                const char* o2 = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowIce;
+                const char* star = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowBright;
+                // Right box starts at col 55 (50+2 + 2 + 1), content starts at col 57.
+                patch << "\x1b[15;60H" << star << ansi::kBold << "*" << ansi::kReset
+                      << "\x1b[16;59H" << ansi::kXmasGreen << "/" << o1 << "o" << ansi::kXmasGreen << "\\" << ansi::kReset
+                      << "\x1b[17;58H" << ansi::kXmasGreen << "/" << o2 << "*" << ansi::kXmasGreen << "+" << o1 << "o" << ansi::kXmasGreen << "\\" << ansi::kReset;
+            }
+            patch << "\x1b[u\x1b[?25h";
+            lock.unlock();
+            {
+                std::lock_guard<std::mutex> ioLock(consoleMutex());
+                std::cout << patch.str() << std::flush;
+            }
+            lock.lock();
+        }
+    }
+
+    int width_;
+    bool animateTree_;
+    std::mutex stateMtx_;
+    std::condition_variable cv_;
+    bool stop_ = false;
+    std::thread worker_;
+};
 
 // Layout constants (single source of truth; total width = 50+2 + 2 + 38+2 = 94 cols).
 constexpr int kLeftW          = 50;
@@ -475,10 +588,10 @@ std::string boxRow(const std::string& content, int innerWidth, const char* borde
 }
 
 std::string renderBanner(const std::string& subtitle, const std::string& rightMeta) {
-    ++snowTick();
-    const std::string leftPart = std::string(ansi::kSnowIce) + "  ❄ " + ansi::kBold + ansi::kSnowBright +
+    advanceSnowTick();
+    const std::string leftPart = std::string(ansi::kSnowIce) + "  * " + ansi::kBold + ansi::kSnowBright +
                                  "NTU Food Delivery" + ansi::kReset + ansi::kBannerBg +
-                                 ansi::kSnowIce + " ❄" + ansi::kSnowBright + "  •  " + subtitle;
+                                 ansi::kSnowIce + " *" + ansi::kSnowBright + "  •  " + subtitle;
     const std::string rightPart = rightMeta + "  ";
     const int maxLeft = std::max(10, kTotalW - visibleWidth(rightPart) - 2);
     const std::string fitLeft = truncateToWidth(leftPart, maxLeft);
@@ -1730,13 +1843,18 @@ std::string buildMainMenuScreen(const User& activeBuyer,
         const int t = snowTick();
         const char* o1 = (t % 2 == 0) ? ansi::kXmasRed : ansi::kXmasGold;
         const char* o2 = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowIce;
-        right.push_back(boxRow(std::string(ansi::kXmasGold) + "      ★     " + ansi::kReset +
-                               ansi::kMuted + "聖誕限定下雪版" + ansi::kReset,
+        const char* star = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowBright;
+        // Pure 1-cell ASCII tree so alignment is strictly straight on every terminal.
+        right.push_back(boxRow(std::string("   ") + star + ansi::kBold + "*" + ansi::kReset + "     " +
+                               ansi::kMuted + "聖誕限定自動下雪版" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
-        right.push_back(boxRow(std::string(ansi::kXmasGreen) + "    ▲" + o1 + "●" + ansi::kXmasGreen + "▲    " + ansi::kReset +
-                               ansi::kMuted + "輸入 * 切換雪景，Enter 看雪" + ansi::kReset,
+        right.push_back(boxRow(std::string("  ") + ansi::kXmasGreen + "/" + o1 + "o" + ansi::kXmasGreen + "\\" + ansi::kReset + "    " +
+                               ansi::kMuted + "免按 Enter 自動飄雪" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
-        right.push_back(boxRow(std::string(ansi::kXmasGreen) + "  ▲" + o2 + "✦" + ansi::kXmasGreen + "▲" + o1 + "●" + ansi::kXmasGreen + "▲  " + ansi::kReset +
+        right.push_back(boxRow(std::string(" ") + ansi::kXmasGreen + "/" + o2 + "*" + ansi::kXmasGreen + "+" + o1 + "o" + ansi::kXmasGreen + "\\" + ansi::kReset + "   " +
+                               ansi::kMuted + "輸入 * 切換飄雪／暴風雪" + ansi::kReset,
+                               kRightW, ansi::kBorderCart));
+        right.push_back(boxRow(std::string("  ") + ansi::kPrice + "|#|" + ansi::kReset + "    " +
                                ansi::kMuted + "三個角色共用即時訂單資料" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
     }
@@ -1897,13 +2015,19 @@ void runBuyerMenu(const User& currentUser,
         }
         const int myOrderCount = static_cast<int>(getOrdersByBuyer(orders, currentUser.userId).size());
 
-        std::cout << buildOrderScreen(currentUser, prefs, currentShop, currentShopIdx, openShops.size(),
-                                      shopMenu, cart, status, statusKind, myOrderCount, filter)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            std::cout << buildOrderScreen(currentUser, prefs, currentShop, currentShopIdx, openShops.size(),
+                                          shopMenu, cart, status, statusKind, myOrderCount, filter)
+                      << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(std::cin, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(kTotalW, false);
+            if (!std::getline(std::cin, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);
@@ -2330,14 +2454,20 @@ void runSellerMenu(User& currentUser,
             visibleOrders = allShopOrders;
         }
 
-        std::cout << buildSellerScreen(currentUser, shop, currentShopIdx, ownedShops.size(),
-                                       shopProducts, allShopOrders, visibleOrders, activeOrdersOnly,
-                                       status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            std::cout << buildSellerScreen(currentUser, shop, currentShopIdx, ownedShops.size(),
+                                           shopProducts, allShopOrders, visibleOrders, activeOrdersOnly,
+                                           status, statusKind)
+                      << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(std::cin, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(kTotalW, false);
+            if (!std::getline(std::cin, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);
@@ -2683,13 +2813,19 @@ void runDriverMenu(User& currentUser,
 
         const DriverEarningsStats stats = calculateDriverEarnings(orders, deliveries, currentUser.userId);
 
-        std::cout << buildDriverScreen(currentUser, shops, orders, poolOrders, myDeliveries,
-                                       stats, sortOrder, activeOnly, status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            std::cout << buildDriverScreen(currentUser, shops, orders, poolOrders, myDeliveries,
+                                           stats, sortOrder, activeOnly, status, statusKind)
+                      << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(std::cin, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(kTotalW, false);
+            if (!std::getline(std::cin, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);
@@ -2883,12 +3019,18 @@ bool runMainMenu(std::vector<User>& users,
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
-        std::cout << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            std::cout << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
+                      << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(std::cin, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(kTotalW, true);
+            if (!std::getline(std::cin, line)) {
+                break;
+            }
         }
         const std::string cmd = toLowerAscii(trim(stripCr(line)));
         if (cmd.empty()) {
@@ -2905,15 +3047,17 @@ bool runMainMenu(std::vector<User>& users,
             status = "已完成使用教學！按 1 買家點餐、2 賣家後台、3 外送員開始體驗";
             statusKind = StatusKind::Ok;
         } else if (cmd == "*" || cmd == "snow") {
-            SnowMode& mode = currentSnowMode();
+            const SnowMode mode = currentSnowMode();
+            SnowMode next = SnowMode::Gentle;
             if (mode == SnowMode::Gentle) {
-                mode = SnowMode::Blizzard;
+                next = SnowMode::Blizzard;
             } else if (mode == SnowMode::Blizzard) {
-                mode = SnowMode::Off;
+                next = SnowMode::Off;
             } else {
-                mode = SnowMode::Gentle;
+                next = SnowMode::Gentle;
             }
-            status = std::string("聖誕雪景已切換為「") + snowModeLabel(mode) + "」";
+            setSnowMode(next);
+            status = std::string("聖誕雪景已切換為「") + snowModeLabel(next) + "」";
             statusKind = StatusKind::Ok;
         } else if (cmd == "1") {
             openBuyerMenu();
