@@ -1383,7 +1383,7 @@ std::string buildDriverScreen(const User& currentUser,
 
     left.push_back(boxRow("", kLeftW, ansi::kBorderAccent));
     left.push_back(boxRow(std::string(ansi::kGreen) + "接單流程：" + ansi::kText + "a 1" +
-                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 一鍵推進至送達！" + ansi::kReset,
+                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 每次推進一步，三次送達" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
     left.push_back(boxRow(std::string(ansi::kGreen) + "其他操作：" + ansi::kText + "x 1" +
                           ansi::kMuted + " 取餐前棄單｜" + ansi::kText + "k" + ansi::kMuted + " 收益｜" +
@@ -2293,9 +2293,16 @@ void runSellerMenu(User& currentUser,
         ownedShops = collectOwned();
     }
 
-    std::size_t currentShopIdx = 0;
+    const auto pendingShop = std::ranges::find_if(ownedShops, [&](const Shop* shop) {
+        return std::ranges::any_of(orders, [&](const Order& order) {
+            return order.shopId == shop->shopId && order.status == OrderStatus::PendingSeller;
+        });
+    });
+    std::size_t currentShopIdx = pendingShop == ownedShops.end()
+                                     ? 0
+                                     : static_cast<std::size_t>(pendingShop - ownedShops.begin());
     bool activeOrdersOnly = false;
-    std::string status = "收到新訂單後：輸入 y 1 接單 → d 1 備餐完成（外送員即可接單）｜輸入 h 看完整教學";
+    std::string status = "依畫面編號輸入 y 接單、d 備餐完成｜s 切換店家｜h 看完整教學";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -2352,7 +2359,7 @@ void runSellerMenu(User& currentUser,
             break;
         } else if (cmd == "h" || cmd == "help" || cmd == "?") {
             runTutorialFlow(2);
-            status = "已返回賣家後台（處理訂單：y 1 接單 → d 1 備餐完成）";
+            status = "已返回賣家後台（依畫面編號輸入 y 接單、d 備餐完成）";
             statusKind = StatusKind::Info;
         } else if (cmd == "t") {
             toggleShopOpen(shop, !shop.isOpen);
