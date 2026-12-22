@@ -61,6 +61,7 @@ struct Shop {
     std::string name;
     std::string address;
     bool isOpen = true;   // true = 營業中（買家可瀏覽下單）；false = 休息中
+    std::string category{};
 };
 
 struct Product {
@@ -69,6 +70,10 @@ struct Product {
     std::string name;
     int price = 0;           // 商品單價（必須 > 0）
     bool isAvailable = true; // true = 上架供應中；false = 已下架或售完
+    std::string category{};
+    bool isVegetarian = false;
+    int spicyLevel = 0;
+    std::string allergens{};
 };
 
 struct OrderItem {

@@ -4,25 +4,26 @@
 #include "driver.hpp"
 #include "seller.hpp"
 #include "storage.hpp"
+#include "text.hpp"
 
 #include <algorithm>
-#include <cctype>
-#include <charconv>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <map>
 #include <sstream>
 #include <string>
-#include <system_error>
 #include <vector>
 
 namespace cpl::food {
 
 namespace {
+
+using text::parseInt;
+using text::stripCr;
+using text::toLowerAscii;
+using text::trim;
 
 // ============================================================================
 // ANSI TrueColor Theme (Christmas Winter Snowfall 24-bit palette)
@@ -178,42 +179,6 @@ constexpr int kTotalW         = (kLeftW + 2) + kGap + (kRightW + 2);
 constexpr int kMaxQty         = 99;
 constexpr int kMaxFilterWidth = 16;
 
-// Optional UI-only metadata loaded from data/raw/*.csv (keeps common.hpp untouched).
-struct ShopMeta {
-    std::string category;
-};
-
-struct ProductMeta {
-    std::string category;
-    bool isVegetarian = false;
-    int spicyLevel = 0;
-    std::string allergens;
-};
-
-std::map<std::string, ShopMeta>& shopMetaStore() {
-    static std::map<std::string, ShopMeta> store;
-    return store;
-}
-
-std::map<std::string, ProductMeta>& productMetaStore() {
-    static std::map<std::string, ProductMeta> store;
-    return store;
-}
-
-// Per-buyer session preferences (favorites, etc.), preserved across Buyer <-> Seller switches.
-std::map<std::string, BuyerPreferences>& buyerPrefsStore() {
-    static std::map<std::string, BuyerPreferences> store;
-    return store;
-}
-
-BuyerPreferences& getOrCreateBuyerPrefs(const std::string& buyerId) {
-    auto& prefs = buyerPrefsStore()[buyerId];
-    if (prefs.buyerId.empty()) {
-        prefs.buyerId = buyerId;
-    }
-    return prefs;
-}
-
 enum class StatusKind {
     Ok,
     Info,
@@ -223,38 +188,6 @@ enum class StatusKind {
 // ============================================================================
 // String, UTF-8 Display Width, Truncation & Formatting Helpers
 // ============================================================================
-
-std::string stripCr(std::string s) {
-    if (!s.empty() && s.back() == '\r') {
-        s.pop_back();
-    }
-    if (s.size() >= 3 &&
-        static_cast<unsigned char>(s[0]) == 0xEF &&
-        static_cast<unsigned char>(s[1]) == 0xBB &&
-        static_cast<unsigned char>(s[2]) == 0xBF) {
-        s.erase(0, 3);
-    }
-    return s;
-}
-
-std::string trim(const std::string& s) {
-    std::size_t start = 0;
-    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start])) != 0) {
-        ++start;
-    }
-    std::size_t end = s.size();
-    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1])) != 0) {
-        --end;
-    }
-    return s.substr(start, end - start);
-}
-
-std::string toLowerAscii(std::string s) {
-    for (char& ch : s) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    }
-    return s;
-}
 
 bool isWideCodepoint(char32_t cp) {
     return (cp >= 0x1100  && cp <= 0x115F)  ||
@@ -409,15 +342,6 @@ std::string formatMoney(int amount) {
     return neg ? ("-$" + formatted) : ("$" + formatted);
 }
 
-bool parseInt(const std::string& token, int& out) {
-    if (token.empty()) {
-        return false;
-    }
-    const char* end = token.data() + token.size();
-    const auto [ptr, ec] = std::from_chars(token.data(), end, out);
-    return ec == std::errc{} && ptr == end;
-}
-
 std::string formatIndexBracket(int idx) {
     if (idx < 10) {
         return "[ " + std::to_string(idx) + "]";
@@ -425,28 +349,28 @@ std::string formatIndexBracket(int idx) {
     return "[" + std::to_string(idx) + "]";
 }
 
-std::string formatDietTag(const ProductMeta& meta) {
+std::string formatDietTag(const Product& product) {
     std::string tag;
-    if (meta.isVegetarian) {
+    if (product.isVegetarian) {
         tag += "素";
     }
-    if (meta.spicyLevel == 1) {
+    if (product.spicyLevel == 1) {
         tag += "辣";
-    } else if (meta.spicyLevel >= 2) {
-        tag += "辣" + std::to_string(meta.spicyLevel);
+    } else if (product.spicyLevel >= 2) {
+        tag += "辣" + std::to_string(product.spicyLevel);
     }
     return tag;
 }
 
-std::string formatDietTagColored(const ProductMeta& meta) {
+std::string formatDietTagColored(const Product& product) {
     std::string out;
-    if (meta.isVegetarian) {
+    if (product.isVegetarian) {
         out += std::string(ansi::kGreen) + "素" + ansi::kReset;
     }
-    if (meta.spicyLevel == 1) {
+    if (product.spicyLevel == 1) {
         out += std::string(ansi::kRed) + "辣" + ansi::kReset;
-    } else if (meta.spicyLevel >= 2) {
-        out += std::string(ansi::kRed) + "辣" + std::to_string(meta.spicyLevel) + ansi::kReset;
+    } else if (product.spicyLevel >= 2) {
+        out += std::string(ansi::kRed) + "辣" + std::to_string(product.spicyLevel) + ansi::kReset;
     }
     if (out.empty()) {
         return std::string(ansi::kMuted) + "·" + ansi::kReset;
@@ -654,80 +578,7 @@ std::string renderOrderProgressBar(OrderStatus st) {
 // CSV Helpers (for loading data/raw/shops.csv & products.csv)
 // ============================================================================
 
-std::vector<std::string> splitCsvLine(const std::string& raw) {
-    const std::string line = stripCr(raw);
-    std::vector<std::string> fields;
-    std::string field;
-    bool inQuotes = false;
-    for (std::size_t i = 0; i < line.size(); ++i) {
-        const char ch = line[i];
-        if (ch == '"') {
-            if (inQuotes && i + 1 < line.size() && line[i + 1] == '"') {
-                field += '"';
-                ++i;
-            } else {
-                inQuotes = !inQuotes;
-            }
-        } else if (ch == ',' && !inQuotes) {
-            fields.push_back(field);
-            field.clear();
-        } else {
-            field += ch;
-        }
-    }
-    fields.push_back(field);
-    return fields;
-}
-
-std::filesystem::path findRawDataFile(const std::string& filename,
-                                      const std::filesystem::path& exePath = {}) {
-    std::vector<std::filesystem::path> candidates = {
-        std::filesystem::path("data") / "raw" / filename,
-        std::filesystem::path("..") / "data" / "raw" / filename,
-        std::filesystem::path("..") / ".." / "data" / "raw" / filename,
-    };
-    if (!exePath.empty()) {
-        const std::filesystem::path exeDir = exePath.parent_path();
-        if (!exeDir.empty()) {
-            candidates.push_back(exeDir / "data" / "raw" / filename);
-            candidates.push_back(exeDir / ".." / "data" / "raw" / filename);
-            candidates.push_back(exeDir / ".." / ".." / "data" / "raw" / filename);
-        }
-    }
-    for (const auto& candidate : candidates) {
-        std::error_code ec;
-        if (std::filesystem::exists(candidate, ec) && !ec) {
-            return candidate;
-        }
-    }
-    return {};
-}
-
-ProductMeta lookupProductMeta(const Product& p) {
-    const auto& store = productMetaStore();
-    const auto it = store.find(p.productId);
-    if (it != store.end()) {
-        return it->second;
-    }
-    const auto& sStore = shopMetaStore();
-    const auto sit = sStore.find(p.shopId);
-    ProductMeta fallback;
-    if (sit != sStore.end()) {
-        fallback.category = sit->second.category;
-    }
-    return fallback;
-}
-
-ShopMeta lookupShopMeta(const Shop& s) {
-    const auto& store = shopMetaStore();
-    const auto it = store.find(s.shopId);
-    if (it != store.end()) {
-        return it->second;
-    }
-    return {};
-}
-
-bool matchesFilter(const Product& p, const std::string& keyword) {
+bool matchesFilter(const Product& p, const Shop& shop, const std::string& keyword) {
     if (keyword.empty()) {
         return true;
     }
@@ -735,11 +586,11 @@ bool matchesFilter(const Product& p, const std::string& keyword) {
     if (toLowerAscii(p.name).find(kw) != std::string::npos) {
         return true;
     }
-    const ProductMeta meta = lookupProductMeta(p);
-    if (toLowerAscii(meta.category).find(kw) != std::string::npos) {
+    const auto& category = p.category.empty() ? shop.category : p.category;
+    if (toLowerAscii(category).find(kw) != std::string::npos) {
         return true;
     }
-    if (toLowerAscii(formatDietTag(meta)).find(kw) != std::string::npos) {
+    if (toLowerAscii(formatDietTag(p)).find(kw) != std::string::npos) {
         return true;
     }
     return false;
@@ -798,43 +649,6 @@ void renderSideBySide(std::ostringstream& frame,
     }
 }
 
-void populateFallbackCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts) {
-    outShops.clear();
-    outProducts.clear();
-    shopMetaStore().clear();
-    productMetaStore().clear();
-
-    Shop shop{"S0001", "U0002", "公館招牌美食", "台北市大安區羅斯福路四段1號", true};
-    outShops.push_back(shop);
-    shopMetaStore()[shop.shopId] = ShopMeta{"綜合"};
-
-    struct SeedDish {
-        const char* category;
-        const char* name;
-        int price;
-        bool veg;
-        int spicy;
-    };
-    const std::vector<SeedDish> dishes = {
-        {"飯食", "招牌滷肉飯",     45,  false, 0},
-        {"便當", "酥炸雞排便當",   110, false, 0},
-        {"麵食", "紅燒牛肉麵",     150, false, 1},
-        {"飲品", "珍珠奶茶",       60,  true,  0},
-        {"小菜", "燙青菜",         40,  true,  0},
-        {"麵食", "麻醬乾拌麵",     70,  true,  0},
-        {"飲品", "冬瓜檸檬",       45,  true,  0},
-        {"飯食", "控肉飯",         65,  false, 0},
-    };
-
-    for (std::size_t i = 0; i < dishes.size(); ++i) {
-        std::ostringstream id;
-        id << 'P' << std::setw(4) << std::setfill('0') << (i + 1);
-        const std::string pid = id.str();
-        outProducts.push_back(Product{pid, shop.shopId, dishes[i].name, dishes[i].price, true});
-        productMetaStore()[pid] = ProductMeta{dishes[i].category, dishes[i].veg, dishes[i].spicy, ""};
-    }
-}
-
 // ============================================================================
 // Dual-Panel Buyer Ordering View
 // ============================================================================
@@ -863,7 +677,7 @@ std::string buildOrderScreen(const User& currentUser,
     std::vector<IndexedDish> shown;
     shown.reserve(shopMenu.size());
     for (std::size_t i = 0; i < shopMenu.size(); ++i) {
-        if (matchesFilter(shopMenu[i], filter)) {
+        if (matchesFilter(shopMenu[i], currentShop, filter)) {
             shown.push_back(IndexedDish{static_cast<int>(i + 1), &shopMenu[i]});
         }
     }
@@ -891,13 +705,13 @@ std::string buildOrderScreen(const User& currentUser,
     } else {
         for (const auto& entry : shown) {
             const Product& p = *entry.product;
-            const ProductMeta meta = lookupProductMeta(p);
-            const std::string cat = meta.category.empty() ? "精選" : meta.category;
+            const auto& category = p.category.empty() ? currentShop.category : p.category;
+            const std::string cat = category.empty() ? "精選" : category;
             std::ostringstream row;
             row << ansi::kAccent << ansi::kBold << formatIndexBracket(entry.menuIndex) << ansi::kReset << " "
                 << ansi::kMuted << padRight(cat, 6) << ansi::kReset << " "
                 << ansi::kText << padRight(p.name, 21) << ansi::kReset << " "
-                << padRight(formatDietTagColored(meta), 5) << " "
+                << padRight(formatDietTagColored(p), 5) << " "
                 << ansi::kPrice << padLeft(formatMoney(p.price), 8) << ansi::kReset;
             left.push_back(boxRow(row.str(), kLeftW, ansi::kBorderAccent));
         }
@@ -1044,9 +858,8 @@ std::size_t runShopSelector(const std::vector<Shop>& openShops,
 
         for (std::size_t i = 0; i < openShops.size(); ++i) {
             const Shop& s = openShops[i];
-            const ShopMeta meta = lookupShopMeta(s);
             const std::size_t dishCount = getAvailableProductsByShop(allProducts, s.shopId).size();
-            const std::string cat = meta.category.empty() ? "餐飲" : meta.category;
+            const std::string cat = s.category.empty() ? "餐飲" : s.category;
             const std::string marker = isFavoriteShop(prefs, s.shopId) ? "★"
                                        : (i == currentIdx ? "▸" : " ");
             const char* markerColor = isFavoriteShop(prefs, s.shopId) ? ansi::kPrice : ansi::kAccent;
@@ -1483,8 +1296,7 @@ bool createShopForSeller(const User& currentUser, std::vector<Shop>& shops) {
         ids.push_back(s.shopId);
     }
     const std::string shopId = Storage::nextId("S", ids);
-    shops.push_back(Shop{shopId, currentUser.userId, name, address, true});
-    shopMetaStore()[shopId] = ShopMeta{category.empty() ? "精選" : category};
+    shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category});
     return true;
 }
 
@@ -1826,222 +1638,6 @@ bool readIntInRange(const std::string& prompt, int minVal, int maxVal, int& outV
     return false;
 }
 
-bool loadSeedCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts,
-                     const std::filesystem::path& exePath) {
-    const auto shopsPath = findRawDataFile("shops.csv", exePath);
-    const auto productsPath = findRawDataFile("products.csv", exePath);
-    if (shopsPath.empty() || productsPath.empty()) {
-        populateFallbackCatalog(outShops, outProducts);
-        return false;
-    }
-
-    std::ifstream sf(shopsPath);
-    std::ifstream pf(productsPath);
-    if (!sf.is_open() || !pf.is_open()) {
-        populateFallbackCatalog(outShops, outProducts);
-        return false;
-    }
-
-    outShops.clear();
-    outProducts.clear();
-    shopMetaStore().clear();
-    productMetaStore().clear();
-
-    std::map<std::string, std::string> nameToShopId;
-    std::string line;
-    bool firstLine = true;
-    int shopSeq = 1;
-    while (std::getline(sf, line)) {
-        line = stripCr(line);
-        if (firstLine) {
-            firstLine = false;
-            continue;
-        }
-        if (trim(line).empty()) {
-            continue;
-        }
-        const auto cols = splitCsvLine(line);
-        if (cols.size() < 5) {
-            continue;
-        }
-        std::ostringstream sid;
-        sid << 'S' << std::setw(4) << std::setfill('0') << shopSeq++;
-        const std::string shopId = sid.str();
-        const std::string name = trim(cols[0]);
-        const std::string address = trim(cols[1]);
-        const std::string category = trim(cols[4]);
-        outShops.push_back(Shop{shopId, "U0002", name, address, true});
-        shopMetaStore()[shopId] = ShopMeta{category};
-        nameToShopId[name] = shopId;
-    }
-
-    firstLine = true;
-    int prodSeq = 1;
-    while (std::getline(pf, line)) {
-        line = stripCr(line);
-        if (firstLine) {
-            firstLine = false;
-            continue;
-        }
-        if (trim(line).empty()) {
-            continue;
-        }
-        const auto cols = splitCsvLine(line);
-        if (cols.size() < 6) {
-            continue;
-        }
-        const std::string shopName = trim(cols[0]);
-        const auto it = nameToShopId.find(shopName);
-        if (it == nameToShopId.end()) {
-            continue;
-        }
-        int price = 0;
-        if (!parseInt(trim(cols[2]), price) || price <= 0) {
-            continue;
-        }
-        int spicy = 0;
-        parseInt(trim(cols[4]), spicy);
-        const bool isVeg = (toLowerAscii(trim(cols[3])) == "yes");
-
-        std::ostringstream pid;
-        pid << 'P' << std::setw(4) << std::setfill('0') << prodSeq++;
-        const std::string prodId = pid.str();
-        const std::string shopId = it->second;
-        outProducts.push_back(Product{prodId, shopId, trim(cols[1]), price, true});
-        productMetaStore()[prodId] = ProductMeta{
-            shopMetaStore()[shopId].category,
-            isVeg,
-            spicy,
-            trim(cols[5])
-        };
-    }
-
-    if (outShops.empty() || outProducts.empty()) {
-        populateFallbackCatalog(outShops, outProducts);
-        return false;
-    }
-    return true;
-}
-
-void loadSeedMetadataOnly(const std::vector<Shop>& shops, const std::vector<Product>& products,
-                          const std::filesystem::path& exePath) {
-    const auto shopsPath = findRawDataFile("shops.csv", exePath);
-    const auto productsPath = findRawDataFile("products.csv", exePath);
-    if (shopsPath.empty() || productsPath.empty()) {
-        return;
-    }
-
-    std::ifstream sf(shopsPath);
-    std::ifstream pf(productsPath);
-    if (!sf.is_open() || !pf.is_open()) {
-        return;
-    }
-
-    std::map<std::string, ShopMeta> metaByShopName;
-    std::string line;
-    bool firstLine = true;
-    while (std::getline(sf, line)) {
-        line = stripCr(line);
-        if (firstLine) {
-            firstLine = false;
-            continue;
-        }
-        if (trim(line).empty()) {
-            continue;
-        }
-        const auto cols = splitCsvLine(line);
-        if (cols.size() < 5) {
-            continue;
-        }
-        metaByShopName[trim(cols[0])] = ShopMeta{trim(cols[4])};
-    }
-
-    std::map<std::pair<std::string, std::string>, ProductMeta> metaByShopAndProd;
-    firstLine = true;
-    while (std::getline(pf, line)) {
-        line = stripCr(line);
-        if (firstLine) {
-            firstLine = false;
-            continue;
-        }
-        if (trim(line).empty()) {
-            continue;
-        }
-        const auto cols = splitCsvLine(line);
-        if (cols.size() < 6) {
-            continue;
-        }
-        const std::string shopName = trim(cols[0]);
-        const std::string prodName = trim(cols[1]);
-        int spicy = 0;
-        parseInt(trim(cols[4]), spicy);
-        const bool isVeg = (toLowerAscii(trim(cols[3])) == "yes");
-        const std::string cat = metaByShopName.contains(shopName) ? metaByShopName[shopName].category : "";
-        metaByShopAndProd[{shopName, prodName}] = ProductMeta{cat, isVeg, spicy, trim(cols[5])};
-    }
-
-    std::map<std::string, std::string> shopIdToName;
-    for (const auto& s : shops) {
-        shopIdToName[s.shopId] = s.name;
-        const auto it = metaByShopName.find(s.name);
-        if (it != metaByShopName.end()) {
-            shopMetaStore()[s.shopId] = it->second;
-        }
-    }
-
-    for (const auto& p : products) {
-        const auto snIt = shopIdToName.find(p.shopId);
-        if (snIt == shopIdToName.end()) {
-            continue;
-        }
-        const auto pmIt = metaByShopAndProd.find({snIt->second, p.name});
-        if (pmIt != metaByShopAndProd.end()) {
-            productMetaStore()[p.productId] = pmIt->second;
-        }
-    }
-}
-
-bool saveAllData(const Storage& storage,
-                 const std::vector<User>& users,
-                 const std::vector<Shop>& shops,
-                 const std::vector<Product>& products,
-                 const std::vector<Order>& orders,
-                 const std::vector<Delivery>& deliveries,
-                 std::string& errMsg) {
-    errMsg.clear();
-    if (!storage.ensureDataDir()) {
-        errMsg = "無法建立 data 資料夾";
-        return false;
-    }
-
-    bool ok = true;
-    std::string stepErr;
-    auto recordErr = [&](const std::string& msg) {
-        if (!msg.empty()) {
-            if (!errMsg.empty()) errMsg += "；";
-            errMsg += msg;
-        }
-    };
-
-    if (!storage.saveUsers(users, stepErr)) {
-        ok = false;
-        recordErr(stepErr);
-    }
-    if (!storage.saveShops(shops, stepErr)) {
-        ok = false;
-        recordErr(stepErr);
-    }
-    if (!storage.saveProducts(products, stepErr)) {
-        ok = false;
-        recordErr(stepErr);
-    }
-    if (!storage.saveOrders(orders, deliveries, stepErr)) {
-        ok = false;
-        recordErr(stepErr);
-    }
-    return ok;
-}
-
 bool loginFlow(const std::vector<User>& users, User& outLoggedInUser) {
     std::cout << renderBanner("帳號登入", "Login");
     const std::string username = readLineTrimmed(std::string(ansi::kAccent) + "❯ 帳號: " + ansi::kReset);
@@ -2088,7 +1684,8 @@ bool registerFlow(std::vector<User>& users, User& outNewUser) {
     return true;
 }
 
-void runBuyerMenu(User& currentUser,
+void runBuyerMenu(const User& currentUser,
+                  BuyerPreferences& prefs,
                   std::vector<Shop>& shops,
                   std::vector<Product>& products,
                   std::vector<Order>& orders,
@@ -2104,7 +1701,6 @@ void runBuyerMenu(User& currentUser,
         return;
     }
 
-    BuyerPreferences& prefs = getOrCreateBuyerPrefs(currentUser.userId);
     std::size_t currentShopIdx = 0;
     Cart cart;
     std::string filter;
@@ -2399,13 +1995,13 @@ void runBuyerMenu(User& currentUser,
                 continue;
             }
             const Product& p = shopMenu[static_cast<std::size_t>(idx - 1)];
-            const ProductMeta meta = lookupProductMeta(p);
-            const std::string cat = meta.category.empty() ? "精選" : meta.category;
-            const std::string vegText = meta.isVegetarian ? "素食" : "葷食";
-            const std::string spicyText = (meta.spicyLevel <= 0)
+            const auto& category = p.category.empty() ? currentShop.category : p.category;
+            const std::string cat = category.empty() ? "精選" : category;
+            const std::string vegText = p.isVegetarian ? "素食" : "素食未標示";
+            const std::string spicyText = (p.spicyLevel <= 0)
                                               ? "不辣"
-                                              : ("辣度 " + std::to_string(meta.spicyLevel));
-            const std::string allergenText = meta.allergens.empty() ? "無標示" : meta.allergens;
+                                              : ("辣度 " + std::to_string(p.spicyLevel));
+            const std::string allergenText = p.allergens.empty() ? "無標示" : p.allergens;
             status = "【" + p.name + "】" + formatMoney(p.price) +
                      "  ｜分類：" + cat + "  ｜" + vegText + "、" + spicyText +
                      "\n過敏原：" + allergenText + "  ｜商品編號：" + p.productId;
@@ -2480,7 +2076,7 @@ void runBuyerMenu(User& currentUser,
             } else {
                 const auto matchCount = std::count_if(
                     shopMenu.begin(), shopMenu.end(),
-                    [&](const Product& p) { return matchesFilter(p, keyword); });
+                    [&](const Product& p) { return matchesFilter(p, currentShop, keyword); });
                 if (matchCount == 0) {
                     status = "找不到符合「" + keyword + "」的餐點，已保留原本的畫面";
                     statusKind = StatusKind::Error;
@@ -2629,9 +2225,6 @@ void runSellerMenu(User& currentUser,
                 statusKind = StatusKind::Error;
                 continue;
             }
-            productMetaStore()[created.productId] = ProductMeta{
-                lookupShopMeta(shop).category, false, 0, ""
-            };
             status = "已新增商品「" + created.name + "」" + formatMoney(created.price) +
                      "（" + created.productId + "）";
         } else if (cmd == "e") {
@@ -2708,7 +2301,6 @@ void runSellerMenu(User& currentUser,
                 statusKind = StatusKind::Error;
                 continue;
             }
-            productMetaStore().erase(targetId);
             status = "已永久刪除商品「" + targetName + "」（" + targetId + "）";
         } else if (cmd == "w") {
             const std::string newNameInput = readLineTrimmed(
@@ -3029,11 +2621,13 @@ void runDriverMenu(User& currentUser,
     }
 }
 
-void runMainMenu(std::vector<User>& users,
+bool runMainMenu(std::vector<User>& users,
                  std::vector<Shop>& shops,
                  std::vector<Product>& products,
                  std::vector<Order>& orders,
-                 std::vector<Delivery>& deliveries) {
+                 std::vector<Delivery>& deliveries,
+                 std::map<std::string, BuyerPreferences>& buyerPreferences,
+                 const std::function<bool(std::string&)>& saveChanges) {
     User activeBuyer{"U0001", "buyer", "1234", Role::Buyer};
     User activeSeller{"U0002", "seller", "1234", Role::Seller};
     User activeDriver{"U0003", "driver", "1234", Role::Driver};
@@ -3042,13 +2636,10 @@ void runMainMenu(std::vector<User>& users,
     if (const User* u = findDefaultUserByRole(users, Role::Seller)) activeSeller = *u;
     if (const User* u = findDefaultUserByRole(users, Role::Driver)) activeDriver = *u;
 
-    Storage storage;
-    storage.ensureDataDir();
-    auto persistAll = [&](std::string& saveStatus) {
-        std::string saveErr;
-        if (!saveAllData(storage, users, shops, products, orders, deliveries, saveErr)) {
-            saveStatus += "（存檔警告：" + saveErr + "）";
-        }
+    const auto openBuyerMenu = [&] {
+        auto& prefs = buyerPreferences[activeBuyer.userId];
+        prefs.buyerId = activeBuyer.userId;
+        runBuyerMenu(activeBuyer, prefs, shops, products, orders, deliveries);
     };
 
     std::string status = "❄ Merry Christmas! 歡迎使用聖誕雪景版，可隨時在買家／賣家／外送員間切換測試。";
@@ -3067,10 +2658,9 @@ void runMainMenu(std::vector<User>& users,
             continue;
         }
 
+        bool checkpoint = false;
         statusKind = StatusKind::Info;
         if (cmd == "q" || cmd == "quit") {
-            std::string ignoreErr;
-            saveAllData(storage, users, shops, products, orders, deliveries, ignoreErr);
             std::cout << ansi::kSnowIce << "❄ 感謝使用 NTU Food Delivery，祝你聖誕快樂 Merry Christmas! ❄\n" << ansi::kReset;
             break;
         } else if (cmd == "*" || cmd == "snow") {
@@ -3085,17 +2675,17 @@ void runMainMenu(std::vector<User>& users,
             status = std::string("聖誕雪景已切換為「") + snowModeLabel(mode) + "」";
             statusKind = StatusKind::Ok;
         } else if (cmd == "1") {
-            runBuyerMenu(activeBuyer, shops, products, orders, deliveries);
+            openBuyerMenu();
             status = "已從買家端返回主選單（資料已自動儲存）";
-            persistAll(status);
+            checkpoint = true;
         } else if (cmd == "2") {
             runSellerMenu(activeSeller, shops, products, orders, deliveries);
             status = "已從賣家端返回主選單（資料已自動儲存）";
-            persistAll(status);
+            checkpoint = true;
         } else if (cmd == "3") {
             runDriverMenu(activeDriver, shops, orders, deliveries);
             status = "已返回主選單";
-            persistAll(status);
+            checkpoint = true;
         } else if (cmd == "4") {
             User loggedIn;
             if (!loginFlow(users, loggedIn)) {
@@ -3106,7 +2696,7 @@ void runMainMenu(std::vector<User>& users,
                 statusKind = StatusKind::Ok;
                 if (loggedIn.role == Role::Buyer) {
                     activeBuyer = loggedIn;
-                    runBuyerMenu(activeBuyer, shops, products, orders, deliveries);
+                    openBuyerMenu();
                 } else if (loggedIn.role == Role::Seller) {
                     activeSeller = loggedIn;
                     runSellerMenu(activeSeller, shops, products, orders, deliveries);
@@ -3114,7 +2704,7 @@ void runMainMenu(std::vector<User>& users,
                     activeDriver = loggedIn;
                     runDriverMenu(activeDriver, shops, orders, deliveries);
                 }
-                persistAll(status);
+                checkpoint = true;
             }
         } else if (cmd == "5") {
             User created;
@@ -3127,13 +2717,19 @@ void runMainMenu(std::vector<User>& users,
                 if (created.role == Role::Buyer) activeBuyer = created;
                 if (created.role == Role::Seller) activeSeller = created;
                 if (created.role == Role::Driver) activeDriver = created;
-                persistAll(status);
+                checkpoint = true;
             }
         } else {
             status = "未知選項：「" + cmd + "」，請輸入 1-5 或 q";
             statusKind = StatusKind::Error;
         }
+        std::string error;
+        if (checkpoint && !saveChanges(error)) {
+            std::cerr << "儲存資料失敗：" << error << '\n';
+            return false;
+        }
     }
+    return true;
 }
 
 } // namespace cpl::food

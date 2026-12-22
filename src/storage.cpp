@@ -246,21 +246,31 @@ bool Storage::saveUsers(const std::vector<User>& users, std::string& errMsg) con
     return writeFile(paths_.usersFile, content, errMsg);
 }
 
-bool Storage::loadShops(std::vector<Shop>& outShops, std::string& errMsg) const {
+bool Storage::loadShops(std::vector<Shop>& outShops, std::string& errMsg,
+                       std::vector<std::string>* legacyIds) const {
+    std::vector<std::string> legacy;
     std::vector<Shop> shops;
     const bool ok = readLines(paths_.shopsFile, errMsg, [&](const std::vector<std::string>& f) {
         Shop s;
-        if (f.size() != 5 || !parseBool(f[4], s.isOpen)) {
+        if ((f.size() != 5 && f.size() != 6) || !parseBool(f[4], s.isOpen)) {
             return false;
         }
         s.shopId = unescape(f[0]);
         s.sellerId = unescape(f[1]);
         s.name = unescape(f[2]);
         s.address = unescape(f[3]);
+        if (f.size() == 6) {
+            s.category = unescape(f[5]);
+        } else if (legacyIds) {
+            legacy.push_back(s.shopId);
+        }
         shops.push_back(std::move(s));
         return true;
     });
     outShops = ok ? std::move(shops) : std::vector<Shop>{};
+    if (legacyIds) {
+        *legacyIds = ok ? std::move(legacy) : std::vector<std::string>{};
+    }
     return ok;
 }
 
@@ -268,25 +278,40 @@ bool Storage::saveShops(const std::vector<Shop>& shops, std::string& errMsg) con
     std::string content;
     for (const auto& s : shops) {
         content += join({escape(s.shopId), escape(s.sellerId), escape(s.name), escape(s.address),
-                         s.isOpen ? "1" : "0"}, '|') + '\n';
+                         s.isOpen ? "1" : "0", escape(s.category)}, '|') + '\n';
     }
     return writeFile(paths_.shopsFile, content, errMsg);
 }
 
-bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMsg) const {
+bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMsg,
+                          std::vector<std::string>* legacyIds) const {
+    std::vector<std::string> legacy;
     std::vector<Product> products;
     const bool ok = readLines(paths_.productsFile, errMsg, [&](const std::vector<std::string>& f) {
         Product p;
-        if (f.size() != 5 || !parseInt(f[3], p.price) || p.price <= 0 || !parseBool(f[4], p.isAvailable)) {
+        if ((f.size() != 5 && f.size() != 9) || !parseInt(f[3], p.price) ||
+            p.price <= 0 || !parseBool(f[4], p.isAvailable)) {
             return false;
         }
         p.productId = unescape(f[0]);
         p.shopId = unescape(f[1]);
         p.name = unescape(f[2]);
+        if (f.size() == 9) {
+            if (!parseBool(f[6], p.isVegetarian) || !parseInt(f[7], p.spicyLevel)) {
+                return false;
+            }
+            p.category = unescape(f[5]);
+            p.allergens = unescape(f[8]);
+        } else if (legacyIds) {
+            legacy.push_back(p.productId);
+        }
         products.push_back(std::move(p));
         return true;
     });
     outProducts = ok ? std::move(products) : std::vector<Product>{};
+    if (legacyIds) {
+        *legacyIds = ok ? std::move(legacy) : std::vector<std::string>{};
+    }
     return ok;
 }
 
@@ -294,7 +319,8 @@ bool Storage::saveProducts(const std::vector<Product>& products, std::string& er
     std::string content;
     for (const auto& p : products) {
         content += join({escape(p.productId), escape(p.shopId), escape(p.name), std::to_string(p.price),
-                         p.isAvailable ? "1" : "0"}, '|') + '\n';
+                         p.isAvailable ? "1" : "0", escape(p.category), p.isVegetarian ? "1" : "0",
+                         std::to_string(p.spicyLevel), escape(p.allergens)}, '|') + '\n';
     }
     return writeFile(paths_.productsFile, content, errMsg);
 }

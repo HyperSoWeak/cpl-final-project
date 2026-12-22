@@ -22,3 +22,10 @@ AGENTS.local.md
 .claude/settings.local.json
 .cursor/
 .codex/
+
+# Local application data
+/data/users.txt
+/data/shops.txt
+/data/products.txt
+/data/orders.txt
+/data/*.txt.tmp

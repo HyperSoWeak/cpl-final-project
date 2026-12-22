@@ -18,11 +18,11 @@
 //    範例：U0001|alice|1234|Buyer
 //
 // 2. data/shops.txt:
-//    shopId|sellerId|name|address|isOpen
+//    shopId|sellerId|name|address|isOpen[|category]
 //    範例：S0001|U0002|台大公館牛肉麵|台北市大安區羅斯福路四段1號|1
 //
 // 3. data/products.txt:
-//    productId|shopId|name|price|isAvailable
+//    productId|shopId|name|price|isAvailable[|category|isVegetarian|spicyLevel|allergens]
 //    範例：P0001|S0001|紅燒牛肉麵|150|1
 //
 // 4. data/orders.txt（同時保存 Order 與對應的 Delivery 狀態）：
@@ -53,11 +53,13 @@ public:
     bool saveUsers(const std::vector<User>& users, std::string& errMsg) const;
 
     // 讀取與寫入店家資料
-    bool loadShops(std::vector<Shop>& outShops, std::string& errMsg) const;
+    bool loadShops(std::vector<Shop>& outShops, std::string& errMsg,
+                   std::vector<std::string>* legacyIds = nullptr) const;
     bool saveShops(const std::vector<Shop>& shops, std::string& errMsg) const;
 
     // 讀取與寫入商品資料
-    bool loadProducts(std::vector<Product>& outProducts, std::string& errMsg) const;
+    bool loadProducts(std::vector<Product>& outProducts, std::string& errMsg,
+                      std::vector<std::string>* legacyIds = nullptr) const;
     bool saveProducts(const std::vector<Product>& products, std::string& errMsg) const;
 
     // 讀取與寫入訂單及外送紀錄（確保跨角色登入後能看到同一筆訂單的最新狀態）
