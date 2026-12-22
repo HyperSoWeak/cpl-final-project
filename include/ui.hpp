@@ -1,7 +1,8 @@
 #pragma once
 
-#include "common.hpp"
-#include <filesystem>
+#include "buyer.hpp"
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,7 +31,8 @@ bool loginFlow(const std::vector<User>& users, User& outLoggedInUser);
 bool registerFlow(std::vector<User>& users, User& outNewUser);
 
 // 買家主選單迴圈（瀏覽店家菜單、管理購物車與結帳、查看個人訂單）
-void runBuyerMenu(User& currentUser,
+void runBuyerMenu(const User& currentUser,
+                  BuyerPreferences& prefs,
                   std::vector<Shop>& shops,
                   std::vector<Product>& products,
                   std::vector<Order>& orders,
@@ -43,17 +45,14 @@ void runSellerMenu(User& currentUser,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries);
 
-// 從 data/raw/*.csv 載入展示用店家與商品（若找不到檔案則回傳內建預設菜單）
-bool loadSeedCatalog(std::vector<Shop>& outShops,
-                     std::vector<Product>& outProducts,
-                     const std::filesystem::path& exePath = {});
-
 // 系統主選單迴圈（串接買家／賣家／外送員模式、登入與註冊，共用同一份即時訂單與商品資料）
-void runMainMenu(std::vector<User>& users,
+bool runMainMenu(std::vector<User>& users,
                  std::vector<Shop>& shops,
                  std::vector<Product>& products,
                  std::vector<Order>& orders,
-                 std::vector<Delivery>& deliveries);
+                 std::vector<Delivery>& deliveries,
+                 std::map<std::string, BuyerPreferences>& buyerPreferences,
+                 const std::function<bool(std::string&)>& saveChanges);
 
 // 外送員主選單迴圈（查看可接訂單、接單、更新配送狀態、查看歷史配送）
 void runDriverMenu(User& currentUser,

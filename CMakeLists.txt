@@ -21,11 +21,15 @@ list(REMOVE_ITEM LIB_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 add_executable(app "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" ${LIB_SOURCES})
 target_include_directories(app PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
-# Optional unit tests (gtest is ONLY allowed for test binaries)
 if(BUILD_TESTS)
+    enable_testing()
+    add_test(NAME AppPersistence COMMAND "${CMAKE_COMMAND}"
+        "-DAPP=$<TARGET_FILE:app>" "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/app_persistence.cmake")
+
+    # GoogleTest is only used by the unit test binary.
     find_package(GTest QUIET)
     if(GTest_FOUND)
-        enable_testing()
         file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
         add_executable(unit_tests ${TEST_SOURCES} ${LIB_SOURCES})
         target_include_directories(unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

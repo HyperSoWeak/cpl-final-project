@@ -9,7 +9,8 @@ using namespace cpl::food;
 namespace {
 
 StoragePaths tempPaths() {
-    const auto dir = std::filesystem::temp_directory_path() / "cpl_storage_test";
+    const auto dir = std::filesystem::temp_directory_path() / ("cpl_storage_test_" + std::string(
+        ::testing::UnitTest::GetInstance()->current_test_info()->name()));
     std::filesystem::remove_all(dir);
     return {dir / "users.txt", dir / "shops.txt", dir / "products.txt", dir / "orders.txt"};
 }
@@ -38,16 +39,21 @@ TEST(StorageFileTest, RoundTripAndOverwrite) {
     EXPECT_EQ(users[0].role, Role::Driver);
 
     std::vector<Shop> shops;
-    ASSERT_TRUE(storage.saveShops({{"S0001", "U0002", "牛肉麵", odd, false}}, err));
+    ASSERT_TRUE(storage.saveShops({{"S0001", "U0002", "牛肉麵", odd, false, odd}}, err));
     ASSERT_TRUE(storage.loadShops(shops, err)) << err;
     EXPECT_EQ(shops.at(0).address, odd);
     EXPECT_FALSE(shops.at(0).isOpen);
+    EXPECT_EQ(shops.at(0).category, odd);
 
     std::vector<Product> products;
-    ASSERT_TRUE(storage.saveProducts({{"P0001", "S0001", odd, 150, true}}, err));
+    ASSERT_TRUE(storage.saveProducts({{"P0001", "S0001", odd, 150, true, odd, true, 2, odd}}, err));
     ASSERT_TRUE(storage.loadProducts(products, err)) << err;
     EXPECT_EQ(products.at(0).name, odd);
     EXPECT_EQ(products.at(0).price, 150);
+    EXPECT_EQ(products.at(0).category, odd);
+    EXPECT_TRUE(products.at(0).isVegetarian);
+    EXPECT_EQ(products.at(0).spicyLevel, 2);
+    EXPECT_EQ(products.at(0).allergens, odd);
 
     Order first{"O0001", "U0001", "S0001", 300, OrderStatus::AcceptedByDriver, "2026-12-07 21:00",
                 {{"P0001", odd, 2, 150, odd}, {"P0002", "湯", 1, 0, ""}}};
@@ -73,4 +79,24 @@ TEST(StorageFileTest, CorruptLineFails) {
     std::string err;
     EXPECT_FALSE(storage.loadProducts(products, err));
     EXPECT_FALSE(err.empty());
+}
+
+TEST(StorageFileTest, ReadsCatalogWithoutMetadata) {
+    const auto paths = tempPaths();
+    const Storage storage(paths);
+    ASSERT_TRUE(storage.ensureDataDir());
+    std::ofstream(paths.shopsFile) << "S0001|U0002|Test Shop|Test Address|1\n";
+    std::ofstream(paths.productsFile) << "P0001|S0001|Test Dish|120|1\n";
+
+    std::vector<Shop> shops;
+    std::vector<Product> products;
+    std::string error;
+    ASSERT_TRUE(storage.loadShops(shops, error)) << error;
+    ASSERT_TRUE(storage.loadProducts(products, error)) << error;
+    ASSERT_EQ(shops.size(), 1u);
+    ASSERT_EQ(products.size(), 1u);
+    EXPECT_EQ(products[0].shopId, shops[0].shopId);
+    EXPECT_EQ(products[0].price, 120);
+    EXPECT_TRUE(shops[0].category.empty());
+    EXPECT_TRUE(products[0].allergens.empty());
 }
