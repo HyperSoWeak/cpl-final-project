@@ -736,9 +736,11 @@ std::string buildOrderScreen(const User& currentUser,
         }
         left.push_back(boxRow(info.str(), kLeftW, ansi::kBorderAccent));
     }
-    left.push_back(boxRow(std::string(ansi::kMuted) + "提示：a 1 2 少冰 加入備註；i 1 詳情；p 200 湊單" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kAccent) + "快速點餐：" + ansi::kText + "a 1 2 少冰" +
+                          ansi::kMuted + "（編號 數量 備註）｜" + ansi::kText + "c" + ansi::kMuted + " 結帳" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kMuted) + "      f 麵/素/辣 篩選；v 收藏；g 隨機；l 再點" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kAccent) + "更多功能：" + ansi::kText + "f soy" +
+                          ansi::kMuted + " 搜過敏原/素/辣｜" + ansi::kText + "h" + ansi::kMuted + " 完整教學" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
 
     // Right Panel (Cart — reuses cpl::food::Cart::totalPrice())
@@ -814,14 +816,14 @@ std::string buildOrderScreen(const User& currentUser,
     frame << '\n' << renderStatusBox(status, statusKind);
 
     frame << " "
-          << keycap("a 編號 量 備註", "加入")
-          << keycap("m 編號 量", "改量")
-          << keycap("r 編號", "移除")
-          << keycap("i 編號", "詳情")
-          << keycap("p 金額", "湊單")
-          << keycap("x", "清空") << "\n"
+          << keycap("a 1 2 少冰", "加入(可加備註)")
+          << keycap("m 1 3", "改量")
+          << keycap("r 1", "移除")
+          << keycap("x", "清空")
+          << keycap("i 1", "看詳情")
+          << keycap("p 200", "湊單") << "\n"
           << " "
-          << keycap("f 關鍵字", "篩選")
+          << keycap("f 素", "篩選")
           << keycap("z", "排序")
           << keycap("s", "切店")
           << keycap("v", "收藏")
@@ -829,7 +831,8 @@ std::string buildOrderScreen(const User& currentUser,
           << keycap("l", "再點")
           << keycap("o", "訂單")
           << keycap("c", "結帳")
-          << keycap("q", "主選單") << "\n\n"
+          << keycap("h", "教學")
+          << keycap("q", "返回") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
     return frame.str();
@@ -1105,9 +1108,12 @@ std::string buildSellerScreen(const User& currentUser,
              << ansi::kReset;
         left.push_back(boxRow(info.str(), kLeftW, ansi::kBorderAccent));
     }
-    left.push_back(boxRow(std::string(ansi::kMuted) + "提示：a 新增；e 1 修改；u 1 上下架；t 開關店" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kPrice) + "處理訂單：" + ansi::kText + "y 1" +
+                          ansi::kMuted + " 接單 → " + ansi::kText + "d 1" + ansi::kMuted + " 備餐完成（通知外送員）" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kMuted) + "      訂單：y/n/d 處理；f 篩選；i 1 詳情" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kPrice) + "管理商品：" + ansi::kText + "a" +
+                          ansi::kMuted + " 新增｜" + ansi::kText + "e 1" + ansi::kMuted + " 改價｜" +
+                          ansi::kText + "m 1" + ansi::kMuted + " 屬性｜" + ansi::kText + "h" + ansi::kMuted + " 教學" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
 
     // Right Panel (Orders — newest first, index matches y/n/d/i commands)
@@ -1185,21 +1191,22 @@ std::string buildSellerScreen(const User& currentUser,
     frame << " "
           << keycap("t", "開關店")
           << keycap("a", "新增")
-          << keycap("e 編號", "修改")
-          << keycap("m 編號", "屬性")
-          << keycap("u 編號", "上下架")
-          << keycap("x 編號", "刪除")
-          << keycap("p %", "調價")
+          << keycap("e 1", "改價")
+          << keycap("m 1", "屬性")
+          << keycap("u 1", "上下架")
+          << keycap("x 1", "刪除")
+          << keycap("p 10", "調價%")
           << keycap("w", "店資訊")
-          << keycap("s", "切分店") << "\n"
+          << keycap("s", "分店") << "\n"
           << " "
-          << keycap("y 單號", "接單")
-          << keycap("n 單號", "拒單")
-          << keycap("d 單號", "備餐完成")
-          << keycap("f", activeOrdersOnly ? "顯示全部" : "只看進行中")
-          << keycap("i 單號", "詳情")
-          << keycap("k", "營收分析")
-          << keycap("q", "主選單") << "\n\n"
+          << keycap("y 1", "接單")
+          << keycap("n 1", "拒單")
+          << keycap("d 1", "備餐完")
+          << keycap("f", activeOrdersOnly ? "全部訂單" : "只看進行中")
+          << keycap("i 1", "詳情")
+          << keycap("k", "營收")
+          << keycap("h", "教學")
+          << keycap("q", "返回") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
     return frame.str();
@@ -1375,9 +1382,12 @@ std::string buildDriverScreen(const User& currentUser,
     }
 
     left.push_back(boxRow("", kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kMuted) + "提示：a 1 接單；z 切換排序（最早／外送費／金額）" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kGreen) + "接單流程：" + ansi::kText + "a 1" +
+                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 一鍵推進至送達！" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kMuted) + "      右側任務：n 1 一步推進；x 1 取餐前棄單" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kGreen) + "其他操作：" + ansi::kText + "x 1" +
+                          ansi::kMuted + " 取餐前棄單｜" + ansi::kText + "k" + ansi::kMuted + " 收益｜" +
+                          ansi::kText + "h" + ansi::kMuted + " 完整教學" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
 
     // Right Panel: Driver's Own Deliveries
@@ -1455,21 +1465,172 @@ std::string buildDriverScreen(const User& currentUser,
     frame << '\n' << renderStatusBox(status, statusKind);
 
     frame << " "
-          << keycap("a 編號", "接單")
-          << keycap("n 單號", "下一步")
-          << keycap("p 單號", "已取餐")
-          << keycap("g 單號", "配送中")
-          << keycap("d 單號", "已送達")
-          << keycap("x 單號", "棄單") << "\n"
+          << keycap("a 1", "接單")
+          << keycap("n 1", "下一步(懶人)")
+          << keycap("p 1", "已取餐")
+          << keycap("g 1", "配送中")
+          << keycap("d 1", "已送達")
+          << keycap("x 1", "棄單") << "\n"
           << " "
-          << keycap("i 單號", "詳情")
+          << keycap("i 1", "詳情")
           << keycap("z", "排序")
           << keycap("f", activeOnly ? "全部紀錄" : "只看進行中")
           << keycap("k", "收益報表")
-          << keycap("q", "主選單") << "\n\n"
+          << keycap("h", "教學")
+          << keycap("q", "返回") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
     return frame.str();
+}
+
+// Interactive 4-page Usage Tutorial (accessible via `h` / `help` / `?` from any menu).
+void runTutorialFlow(int startPage = 0) {
+    constexpr int kPageCount = 4;
+    int page = std::clamp(startPage, 0, kPageCount - 1);
+    const int innerW = kTotalW - 2;
+
+    auto cmdLine = [&](const std::string& cmd, const std::string& example, const std::string& desc) {
+        return std::string(ansi::kAccent) + ansi::kBold + padRight(cmd, 12) + ansi::kReset +
+               ansi::kPrice + padRight(example, 18) + ansi::kReset +
+               ansi::kText + desc + ansi::kReset;
+    };
+
+    while (true) {
+        std::ostringstream frame;
+        const std::string pageBadge = "第 " + std::to_string(page + 1) + " / " + std::to_string(kPageCount) + " 頁";
+        frame << renderBanner("使用教學  •  快速上手", pageBadge);
+
+        if (page == 0) {
+            frame << boxTop(std::string(ansi::kBadgeGreen) + ansi::kBold + " GUIDE 1 " + ansi::kReset +
+                            ansi::kGreen + " 系統總覽・30 秒跑完一筆訂單" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("", innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(std::string(ansi::kBold) + ansi::kText + "  完整外送生命週期（三個角色共用同一份即時資料）：" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("", innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kBadgeBlue) + ansi::kBold + " ① 買家 [1] " + ansi::kReset +
+                            ansi::kMuted + " ──▶ " + ansi::kReset +
+                            ansi::kBadgeAmber + ansi::kBold + " ② 賣家 [2] " + ansi::kReset +
+                            ansi::kMuted + " ──▶ " + ansi::kReset +
+                            ansi::kBadgeGreen + ansi::kBold + " ③ 外送員 [3] " + ansi::kReset +
+                            ansi::kMuted + " ──▶ " + ansi::kReset +
+                            ansi::kGreen + ansi::kBold + "✔ 已送達完成" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(std::string(ansi::kMuted) +
+                            "    選餐並結帳          接單並備餐完成        接單・取餐・配送・送達        自動寫入 data/*.txt" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(std::string(ansi::kBold) + ansi::kPrice + "  快速體驗 4 步驟：" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kAccent) + "Step 1" + ansi::kReset + "  主選單按 " + ansi::kBold + "1" + ansi::kReset +
+                            " 進買家端 → 輸入 " + ansi::kPrice + "a 1 2 少冰" + ansi::kReset + " → 輸入 " + ansi::kPrice + "c" + ansi::kReset + " 結帳 → " + ansi::kPrice + "q" + ansi::kReset + " 返回",
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kPrice) + "Step 2" + ansi::kReset + "  主選單按 " + ansi::kBold + "2" + ansi::kReset +
+                            " 進賣家端 → 輸入 " + ansi::kPrice + "y 1" + ansi::kReset + " 接單 → 輸入 " + ansi::kPrice + "d 1" + ansi::kReset + " 備餐完成 → " + ansi::kPrice + "q" + ansi::kReset + " 返回",
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kGreen) + "Step 3" + ansi::kReset + "  主選單按 " + ansi::kBold + "3" + ansi::kReset +
+                            " 進外送員 → 輸入 " + ansi::kPrice + "a 1" + ansi::kReset + " 接單 → 連輸三次 " + ansi::kPrice + "n 1" + ansi::kReset + " 送到客戶手上！",
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kSnowIce) + "Step 4" + ansi::kReset + "  回買家端按 " + ansi::kPrice + "o" + ansi::kReset +
+                            " 可看到進度條全滿「已完成」；重開程式資料也會自動保留！",
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(std::string(ansi::kMuted) + "  預設展示帳號：" + ansi::kText + "buyer / seller / driver" +
+                            ansi::kMuted + "（密碼皆為 " + ansi::kText + "1234" + ansi::kMuted + "）｜按 " +
+                            ansi::kSnowIce + "*" + ansi::kMuted + " 切換聖誕雪景" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxBottom(innerW, ansi::kBorderCart) << "\n\n";
+        } else if (page == 1) {
+            frame << boxTop(std::string(ansi::kBadgeBlue) + ansi::kBold + " GUIDE 2 " + ansi::kReset +
+                            ansi::kAccent + " 買家端教學（點餐・篩選・結帳）" + ansi::kReset,
+                            innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
+                            innerW, ansi::kBorderAccent) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("a 編號 量 備註", "a 1 2 少冰", "加入餐點到購物車（數量預設 1、備註可省略）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("m 編號 量", "m 1 3", "修改購物車品項數量（輸入 0 代表移除）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("r 編號", "r 1", "從購物車移除指定品項（多筆備註可加備註文字）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("x", "x", "清空整個購物車"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("i 編號", "i 1", "查看餐點分類、素食／辣度標籤與過敏原資訊"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("f 關鍵字", "f soy / f 素", "搜尋名稱、分類、素／辣或過敏原（單獨 f 清除）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("z", "z", "切換菜單排序（預設 → 價格低→高 → 高→低 → 名稱）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("p 目標金額", "p 200", "計算差多少達門檻，並推薦最多 3 項湊單餐點"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("s / v / g / l", "s 2", "s 切換店家｜v 收藏｜g 隨機選店｜l 再點上次訂單"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("o", "o", "查看訂單進度條、消費統計，可輸入 c <序號> 取消待確認單"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("c", "c", "送出訂單結帳（建立後可切到賣家端 [2] 接單）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
+        } else if (page == 2) {
+            frame << boxTop(std::string(ansi::kBadgeAmber) + ansi::kBold + " GUIDE 3 " + ansi::kReset +
+                            ansi::kPrice + " 賣家端教學（接單・菜單管理・營收）" + ansi::kReset,
+                            innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
+                            innerW, ansi::kBorderAmber) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("y 單號", "y 1", "接受訂單（待確認 ──▶ 備餐中）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("n 單號", "n 1", "拒絕訂單（訂單與外送紀錄同步取消）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("d 單號", "d 1", "備餐完成（備餐中 ──▶ 等待外送員接單）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("f / i 單號", "i 1", "f 切換「只看進行中／全部」｜i 看訂單完整明細"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("a", "a", "新增商品（依序輸入名稱與單價）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("e 編號", "e 1", "修改商品名稱與單價（按 Enter 保留原值）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("m 編號", "m 1", "編輯商品屬性：分類、素食(y/n)、辣度與過敏原"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("u / x 編號", "u 1 / x 1", "u 切換上架／下架｜x 永久刪除商品"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("p 百分比", "p 10 / p -10", "全店批次調價（+10% 漲價、-10% 折扣）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("t / w / s / k", "k", "t 開關店｜w 改店資訊｜s 切分店｜k 營收與熱銷報表"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxBottom(innerW, ansi::kBorderAmber) << "\n\n";
+        } else {
+            frame << boxTop(std::string(ansi::kBadgeGreen) + ansi::kBold + " GUIDE 4 " + ansi::kReset +
+                            ansi::kGreen + " 外送員端教學（接單・循序配送・收益）" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kMuted) + "配送狀態機（嚴格依序推進，不可跳步或倒退）：" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow("  " + std::string(ansi::kAccent) + "待接單" + ansi::kReset + " ─(a 1)─▶ " +
+                            ansi::kPrice + "已接單" + ansi::kReset + " ─(p 1)─▶ " +
+                            ansi::kAccent + "已取餐" + ansi::kReset + " ─(g 1)─▶ " +
+                            ansi::kSnowIce + "配送中" + ansi::kReset + " ─(d 1)─▶ " +
+                            ansi::kGreen + ansi::kBold + "已送達" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
+                            innerW, ansi::kBorderCart) << '\n';
+            frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("a 編號", "a 1", "從左側「待接訂單池」接取訂單（防重複接單）"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("n 單號", "n 1", "★ 推薦！自動推進到下一步（取餐 → 配送 → 送達）"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("p / g / d", "p 1", "手動指定狀態：p 已取餐｜g 配送中｜d 已送達"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("x 單號", "x 1", "取餐前棄單（將訂單退回待接池；取餐後不可棄單）"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("i 單號", "i 1", "查看店家名稱、取餐地址、餐點與預估外送費"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("z / f / k", "k", "z 排序待接單｜f 篩選進行中｜k 查看收益統計報表"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxBottom(innerW, ansi::kBorderCart) << "\n\n";
+        }
+
+        frame << renderSnowGround(kTotalW) << '\n';
+        frame << " "
+              << keycap("1-4", "跳頁")
+              << keycap("b", "上一頁")
+              << keycap("Enter / n", page + 1 < kPageCount ? "下一頁" : "完成返回")
+              << keycap("q", "離開教學") << "\n\n"
+              << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
+
+        std::cout << frame.str() << std::flush;
+        std::string line;
+        if (!std::getline(std::cin, line)) {
+            return;
+        }
+        const std::string cmd = toLowerAscii(trim(stripCr(line)));
+        if (cmd == "q" || cmd == "quit") {
+            return;
+        } else if (cmd == "b" || cmd == "prev") {
+            page = std::max(0, page - 1);
+        } else if (cmd == "1" || cmd == "2" || cmd == "3" || cmd == "4") {
+            page = (cmd[0] - '1');
+        } else {
+            if (page + 1 < kPageCount) {
+                ++page;
+            } else {
+                return;
+            }
+        }
+    }
 }
 
 std::string buildMainMenuScreen(const User& activeBuyer,
@@ -1531,6 +1692,10 @@ std::string buildMainMenuScreen(const User& activeBuyer,
                           ansi::kText + "聖誕雪景  " + ansi::kReset +
                           ansi::kMuted + "切換飄雪／暴風雪／關閉" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
+    left.push_back(boxRow(std::string(ansi::kGreen) + ansi::kBold + "[ h] " + ansi::kReset +
+                          ansi::kText + "使用教學  " + ansi::kReset +
+                          ansi::kMuted + "30秒快速上手・完整三角色流程" + ansi::kReset,
+                          kLeftW, ansi::kBorderAccent));
     left.push_back(boxBottom(kLeftW, ansi::kBorderAccent));
 
     std::vector<std::string> right;
@@ -1588,6 +1753,7 @@ std::string buildMainMenuScreen(const User& activeBuyer,
           << keycap("3", "外送員")
           << keycap("4", "登入")
           << keycap("5", "註冊")
+          << keycap("h", "教學")
           << keycap("*", "雪景")
           << keycap("q", "離開") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
@@ -1704,7 +1870,7 @@ void runBuyerMenu(const User& currentUser,
     Cart cart;
     std::string filter;
     int sortMode = 0; // 0: default, 1: PriceAsc, 2: PriceDesc, 3: NameAsc
-    std::string status = "歡迎！輸入 a 1 2 加入餐點，z 切換排序，或 s 切換店家。";
+    std::string status = "歡迎！先輸入 a 1 1 加入餐點，選好後輸入 c 結帳（輸入 h 看完整教學）";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -1751,6 +1917,10 @@ void runBuyerMenu(const User& currentUser,
 
         if (cmd == "q" || cmd == "quit" || cmd == "b") {
             break;
+        } else if (cmd == "h" || cmd == "help" || cmd == "?") {
+            runTutorialFlow(1);
+            status = "已返回點餐畫面（試試看輸入 a 1 2 少冰 加入購物車）";
+            statusKind = StatusKind::Info;
         } else if (cmd == "s" || cmd == "shop") {
             std::string arg;
             std::string extra;
@@ -2092,9 +2262,9 @@ void runBuyerMenu(const User& currentUser,
                 continue;
             }
             status = "訂單 " + createdOrder.orderId + " 已送出！共 " +
-                     formatMoney(createdOrder.totalPrice) + "（可切到賣家端接單）";
+                     formatMoney(createdOrder.totalPrice) + "（按 q 回主選單 → 按 2 進賣家端接單）";
         } else {
-            status = "未知指令：「" + cmd + "」，請參考下方指令列";
+            status = "未知指令：「" + cmd + "」，輸入 h 開啟使用教學";
             statusKind = StatusKind::Error;
         }
     }
@@ -2125,7 +2295,7 @@ void runSellerMenu(User& currentUser,
 
     std::size_t currentShopIdx = 0;
     bool activeOrdersOnly = false;
-    std::string status = "已進入賣家管理後台（y 接單、n 拒單、d 備餐完成、f 篩選訂單、a 新增商品）。";
+    std::string status = "收到新訂單後：輸入 y 1 接單 → d 1 備餐完成（外送員即可接單）｜輸入 h 看完整教學";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -2180,6 +2350,10 @@ void runSellerMenu(User& currentUser,
 
         if (cmd == "q" || cmd == "quit" || cmd == "b") {
             break;
+        } else if (cmd == "h" || cmd == "help" || cmd == "?") {
+            runTutorialFlow(2);
+            status = "已返回賣家後台（處理訂單：y 1 接單 → d 1 備餐完成）";
+            statusKind = StatusKind::Info;
         } else if (cmd == "t") {
             toggleShopOpen(shop, !shop.isOpen);
             status = shop.isOpen
@@ -2483,7 +2657,7 @@ void runSellerMenu(User& currentUser,
                 }
             }
         } else {
-            status = "未知指令：「" + cmd + "」，請參考下方指令列";
+            status = "未知指令：「" + cmd + "」，輸入 h 開啟使用教學";
             statusKind = StatusKind::Error;
         }
     }
@@ -2495,7 +2669,7 @@ void runDriverMenu(User& currentUser,
                    std::vector<Delivery>& deliveries) {
     DriverOrderSort sortOrder = DriverOrderSort::OldestFirst;
     bool activeOnly = true;
-    std::string status = "歡迎進入外送員派單中心！輸入 a 1 接單，n 1 推進配送進度，k 查看收益。";
+    std::string status = "接單後連輸三次 n 1 即可完成（取餐 → 配送 → 送達）｜輸入 h 看完整教學";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -2528,6 +2702,10 @@ void runDriverMenu(User& currentUser,
 
         if (cmd == "q" || cmd == "quit" || cmd == "b") {
             break;
+        } else if (cmd == "h" || cmd == "help" || cmd == "?") {
+            runTutorialFlow(3);
+            status = "已返回派單中心（接單：a 1 → 推進進度：n 1）";
+            statusKind = StatusKind::Info;
         } else if (cmd == "z" || cmd == "sort") {
             if (sortOrder == DriverOrderSort::OldestFirst) {
                 sortOrder = DriverOrderSort::HighestFee;
@@ -2674,7 +2852,7 @@ void runDriverMenu(User& currentUser,
                          formatMoney(calculateDeliveryFee(*mutOrder)) + " 已入帳";
             }
         } else {
-            status = "未知指令：「" + cmd + "」，請參考下方指令列";
+            status = "未知指令：「" + cmd + "」，輸入 h 開啟使用教學";
             statusKind = StatusKind::Error;
         }
     }
@@ -2701,7 +2879,7 @@ bool runMainMenu(std::vector<User>& users,
         runBuyerMenu(activeBuyer, prefs, shops, products, orders, deliveries);
     };
 
-    std::string status = "❄ Merry Christmas! 歡迎使用聖誕雪景版，可隨時在買家／賣家／外送員間切換測試。";
+    std::string status = "❄ 第一次使用？輸入 h 看完整教學！快速體驗：1 買家下單 → 2 賣家接單 → 3 外送員送達";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -2722,6 +2900,10 @@ bool runMainMenu(std::vector<User>& users,
         if (cmd == "q" || cmd == "quit") {
             std::cout << ansi::kSnowIce << "❄ 感謝使用 NTU Food Delivery，祝你聖誕快樂 Merry Christmas! ❄\n" << ansi::kReset;
             break;
+        } else if (cmd == "h" || cmd == "help" || cmd == "?") {
+            runTutorialFlow(0);
+            status = "已完成使用教學！按 1 買家點餐、2 賣家後台、3 外送員開始體驗";
+            statusKind = StatusKind::Ok;
         } else if (cmd == "*" || cmd == "snow") {
             SnowMode& mode = currentSnowMode();
             if (mode == SnowMode::Gentle) {
@@ -2779,7 +2961,7 @@ bool runMainMenu(std::vector<User>& users,
                 checkpoint = true;
             }
         } else {
-            status = "未知選項：「" + cmd + "」，請輸入 1-5 或 q";
+            status = "未知選項：「" + cmd + "」，請輸入 1-5、h（教學）、*（雪景）或 q（離開）";
             statusKind = StatusKind::Error;
         }
         std::string error;
