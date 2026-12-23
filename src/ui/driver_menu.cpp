@@ -77,7 +77,9 @@ std::string buildDriverScreen(const User& currentUser,
                                   ansi::kMuted + " · " + sortLabel + ansi::kReset;
     left.push_back(boxTop(poolTitle, kLeftW, ansi::kBorderAccent));
     left.push_back(boxRow(std::string(ansi::kMuted) +
-                          "編號 單號  店家名稱              總額  外送費" + ansi::kReset,
+                          padRight("編號", 5) + padRight("單號", 6) +
+                          padRight("店家名稱", 19) + padLeft("總額", 7) + " " +
+                          padLeft("外送費", 8) + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
     left.push_back(boxDivider(kLeftW, ansi::kBorderAccent));
 
@@ -191,6 +193,8 @@ std::string buildDriverScreen(const User& currentUser,
           << keycap("n 1", "下一步")
           << keycap("x 1", "棄單")
           << keycap("i 1", "詳情")
+          << keycap("z", "排序") << "\n"
+          << " "
           << keycap("f", activeOnly ? "全部" : "進行中")
           << keycap("k", "收益")
           << keycap("h", "教學")
@@ -224,13 +228,19 @@ bool runDriverMenu(std::istream& input, std::ostream& output,
 
         const DriverEarningsStats stats = calculateDriverEarnings(orders, deliveries, currentUser.userId);
 
-        output << buildDriverScreen(currentUser, shops, orders, poolOrders, myDeliveries,
-                                       stats, sortOrder, activeOnly, status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << buildDriverScreen(currentUser, shops, orders, poolOrders, myDeliveries,
+                                        stats, sortOrder, activeOnly, status, statusKind)
+                   << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);

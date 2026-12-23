@@ -399,3 +399,32 @@ TEST(BuyerTest, CheckoutGeneratesSafePrefixedIdsWithMalformedExistingIds) {
     ASSERT_EQ(deliveries.size(), 1u);
     EXPECT_EQ(deliveries[0].deliveryId, "D0001");
 }
+
+TEST(BuyerTest, PickRandomOpenShopProductSkipsClosedOrEmptyShops) {
+    const std::vector<Shop> shops = {
+        {"S0001", "U0010", "Closed Shop", "", false},
+        {"S0002", "U0010", "Empty Open Shop", "", true},
+        {"S0003", "U0010", "Valid Open Shop", "", true},
+    };
+    const std::vector<Product> products = {
+        {"P0001", "S0001", "Closed Dish", 80, true},
+        {"P0002", "S0002", "Sold Out Dish", 90, false},
+        {"P0003", "S0003", "Valid Dish", 120, true},
+    };
+
+    Shop pickedShop;
+    Product pickedProduct;
+    std::string errMsg;
+    ASSERT_TRUE(pickRandomOpenShopProduct(shops, products, pickedShop, pickedProduct, errMsg));
+    EXPECT_TRUE(errMsg.empty());
+    EXPECT_EQ(pickedShop.shopId, "S0003");
+    EXPECT_EQ(pickedProduct.productId, "P0003");
+
+    // No available products across open shops
+    const std::vector<Product> noAvail = {
+        {"P0001", "S0001", "Closed Dish", 80, true},
+        {"P0002", "S0002", "Sold Out Dish", 90, false},
+    };
+    EXPECT_FALSE(pickRandomOpenShopProduct(shops, noAvail, pickedShop, pickedProduct, errMsg));
+    EXPECT_FALSE(errMsg.empty());
+}

@@ -1,19 +1,47 @@
 #include "ui/detail.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <iostream>
 #include <sstream>
 
 namespace cpl::food::ui {
 
-SnowMode& currentSnowMode() {
-    static SnowMode mode = SnowMode::Gentle;
+namespace {
+
+std::atomic<SnowMode>& currentSnowModeAtomic() {
+    static std::atomic<SnowMode> mode{SnowMode::Gentle};
     return mode;
 }
 
-int& snowTick() {
-    static int tick = 0;
+std::atomic<int>& snowTickAtomic() {
+    static std::atomic<int> tick{0};
     return tick;
+}
+
+} // namespace
+
+SnowMode currentSnowMode() {
+    return currentSnowModeAtomic().load(std::memory_order_relaxed);
+}
+
+void setSnowMode(SnowMode mode) {
+    currentSnowModeAtomic().store(mode, std::memory_order_relaxed);
+}
+
+int snowTick() {
+    return snowTickAtomic().load(std::memory_order_relaxed);
+}
+
+int advanceSnowTick() {
+    return snowTickAtomic().fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+std::mutex& consoleMutex() {
+    static std::mutex mtx;
+    return mtx;
 }
 
 const char* snowModeLabel(SnowMode mode) {
@@ -26,6 +54,8 @@ const char* snowModeLabel(SnowMode mode) {
 }
 
 // Deterministic hash for natural-looking drifting snowfall without mutable RNG state.
+// Hash finalizer adapted from Chris Wellons' `lowbias32` (https://nullprogram.com/blog/2018/07/31/);
+// spatial primes 73856093 and 19349663 from Teschner et al. (VMV 2003).
 static std::uint32_t snowHash(std::uint32_t x) {
     x ^= x >> 16;
     x *= 0x7FEB352Du;
@@ -35,51 +65,51 @@ static std::uint32_t snowHash(std::uint32_t x) {
     return x;
 }
 
-static std::string renderSnowSky(int rows, int width) {
-    const SnowMode mode = currentSnowMode();
-    if (rows <= 0 || width <= 0) {
+static std::string renderSnowSkyRow(int row, int width, int tick, SnowMode mode) {
+    if (width <= 0) {
         return "";
     }
     if (mode == SnowMode::Off) {
-        std::string sky;
-        for (int row = 0; row < rows; ++row) {
-            sky.append(static_cast<std::size_t>(width), ' ');
-            sky += '\n';
-        }
-        return sky;
+        return std::string(static_cast<std::size_t>(width), ' ');
     }
-    const int tick = snowTick();
-    const std::uint32_t threshold = (mode == SnowMode::Blizzard) ? 26u : 12u; // out of 100
-    static constexpr const char* kFlakes[] = {"*", ".", "+", "'", "`", "o"};
+    const std::uint32_t threshold = (mode == SnowMode::Blizzard) ? 24u : 11u; // out of 100
+    static constexpr char kFlakes[] = {'*', '.', '+', '\'', '`', 'o'};
     static constexpr const char* kColors[] = {ansi::kSnowBright, ansi::kSnowIce, ansi::kSnowDim};
 
     std::ostringstream out;
-    for (int r = 0; r < rows; ++r) {
-        const int drift = ((tick + r) % 4 < 2) ? 1 : -1;
-        for (int c = 0; c < width; ++c) {
-            // Shift coordinate upward with tick so flakes visually fall downward each frame.
-            const std::uint32_t sx = static_cast<std::uint32_t>((c - tick - drift + 1000) % 1000);
-            const std::uint32_t sy = static_cast<std::uint32_t>((r - tick + 1000) % 1000);
-            const std::uint32_t h = snowHash(sx * 73856093u ^ sy * 19349663u);
-            if ((h % 100u) < threshold) {
-                const char* flake = kFlakes[(h >> 8) % 6u];
-                const char* color = kColors[(h >> 12) % 3u];
-                out << color << flake << ansi::kReset;
-            } else {
-                out << ' ';
-            }
+    const int normTick = ((tick % 1000) + 1000) % 1000;
+    const int drift = ((normTick + row) % 4 < 2) ? 1 : -1;
+    for (int c = 0; c < width; ++c) {
+        // Shift coordinate upward with tick so flakes visually fall downward each frame.
+        const std::uint32_t sx = static_cast<std::uint32_t>((c - normTick - drift + 2000) % 1000);
+        const std::uint32_t sy = static_cast<std::uint32_t>((row - normTick + 2000) % 1000);
+        const std::uint32_t h = snowHash(sx * 73856093u ^ sy * 19349663u);
+        if ((h % 100u) < threshold) {
+            const char flake = kFlakes[(h >> 8) % 6u];
+            const char* color = kColors[(h >> 12) % 3u];
+            out << color << flake << ansi::kReset;
+        } else {
+            out << ' ';
         }
-        out << '\n';
     }
     return out.str();
 }
 
-static std::string renderChristmasLights(int width) {
+static std::string renderSnowSky(int rows, int width) {
+    const SnowMode mode = currentSnowMode();
     const int tick = snowTick();
+    std::ostringstream out;
+    for (int r = 0; r < rows; ++r) {
+        out << renderSnowSkyRow(r, width, tick, mode) << '\n';
+    }
+    return out.str();
+}
+
+static std::string renderChristmasLightsRow(int width, int tick) {
     static constexpr const char* kLightColors[] = {
         ansi::kXmasRed, ansi::kXmasGold, ansi::kXmasGreen, ansi::kSnowIce
     };
-    static constexpr const char* kBulbs[] = {"o", "*", "+", "o"};
+    static constexpr char kBulbs[] = {'o', '*', '+', 'o'};
 
     std::ostringstream out;
     for (int c = 0; c < width; ++c) {
@@ -90,8 +120,70 @@ static std::string renderChristmasLights(int width) {
             out << ansi::kBorder << "-" << ansi::kReset;
         }
     }
-    out << '\n';
     return out.str();
+}
+
+static std::string renderChristmasLights(int width) {
+    return renderChristmasLightsRow(width, snowTick()) + '\n';
+}
+
+ScopedSnowAnimator::ScopedSnowAnimator(std::ostream& output, int width, bool animateTree)
+    : output_(output), width_(width), animateTree_(animateTree) {
+    if (&output_ != &std::cout || currentSnowMode() == SnowMode::Off) {
+        return;
+    }
+    worker_ = std::thread([this] { run(); });
+}
+
+ScopedSnowAnimator::~ScopedSnowAnimator() {
+    {
+        std::lock_guard<std::mutex> lock(stateMtx_);
+        stop_ = true;
+    }
+    cv_.notify_all();
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+}
+
+void ScopedSnowAnimator::run() {
+    std::unique_lock<std::mutex> lock(stateMtx_);
+    while (!stop_) {
+        const SnowMode mode = currentSnowMode();
+        const auto interval = (mode == SnowMode::Blizzard)
+                                  ? std::chrono::milliseconds(260)
+                                  : std::chrono::milliseconds(460);
+        if (cv_.wait_for(lock, interval, [this] { return stop_; })) {
+            break;
+        }
+        const SnowMode activeMode = currentSnowMode();
+        if (activeMode == SnowMode::Off) {
+            continue;
+        }
+        const int t = advanceSnowTick();
+        std::ostringstream patch;
+        patch << "\x1b[?25l\x1b[s"
+              << "\x1b[1;1H" << renderSnowSkyRow(0, width_, t, activeMode)
+              << "\x1b[2;1H" << renderSnowSkyRow(1, width_, t, activeMode)
+              << "\x1b[4;1H" << renderChristmasLightsRow(width_, t);
+        if (animateTree_) {
+            const char* o1 = (t % 2 == 0) ? ansi::kXmasRed : ansi::kXmasGold;
+            const char* o2 = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowIce;
+            const char* star = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowBright;
+            // Right box starts at col 55 (50+2 + 2 + 1), content starts at col 57.
+            // Tree occupies rows 17..19 inside main menu LIVE box.
+            patch << "\x1b[17;60H" << star << ansi::kBold << "*" << ansi::kReset
+                  << "\x1b[18;59H" << ansi::kXmasGreen << "/" << o1 << "o" << ansi::kXmasGreen << "\\" << ansi::kReset
+                  << "\x1b[19;58H" << ansi::kXmasGreen << "/" << o2 << "*" << ansi::kXmasGreen << "+" << o1 << "o" << ansi::kXmasGreen << "\\" << ansi::kReset;
+        }
+        patch << "\x1b[u\x1b[?25h";
+        lock.unlock();
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output_ << patch.str() << std::flush;
+        }
+        lock.lock();
+    }
 }
 
 std::string renderSnowGround(int width) {
@@ -313,7 +405,7 @@ std::string boxRow(const std::string& content, int innerWidth, const char* borde
 }
 
 std::string renderBanner(const std::string& subtitle, const std::string& rightMeta) {
-    ++snowTick();
+    advanceSnowTick();
     const std::string leftPart = std::string(ansi::kSnowIce) + "  * " + ansi::kBold + ansi::kSnowBright +
                                  "NTU Food Delivery" + ansi::kReset + ansi::kBannerBg +
                                  ansi::kSnowIce + " *" + ansi::kSnowBright + "  •  " + subtitle;
@@ -371,13 +463,14 @@ void renderSideBySide(std::ostringstream& frame,
                       const std::vector<std::string>& right) {
     const SnowMode mode = currentSnowMode();
     const int tick = snowTick();
+    const int normTick = ((tick % 1000) + 1000) % 1000;
     const std::string plainGap(static_cast<std::size_t>(kGap), ' ');
     const std::size_t maxRows = std::max(left.size(), right.size());
     const std::string leftBlank(static_cast<std::size_t>(kLeftW + 2), ' ');
     for (std::size_t i = 0; i < maxRows; ++i) {
         std::string gap = plainGap;
         if (mode != SnowMode::Off && kGap >= 2) {
-            const std::uint32_t h = snowHash(static_cast<std::uint32_t>(i + 17 - tick + 1000) * 2654435761u);
+            const std::uint32_t h = snowHash(static_cast<std::uint32_t>((static_cast<int>(i) + 17 - normTick + 2000) % 1000) * 2654435761u);
             const std::uint32_t thresh = (mode == SnowMode::Blizzard) ? 55u : 28u;
             if ((h % 100u) < thresh) {
                 static constexpr const char* kFlakes[] = {"*", ".", "+", "o"};

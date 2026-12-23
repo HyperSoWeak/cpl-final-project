@@ -7,10 +7,15 @@
 #include "ui/map.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <iostream>
 #include <limits>
 #include <map>
+#include <random>
 #include <set>
 #include <sstream>
+#include <thread>
 
 namespace cpl::food {
 
@@ -31,13 +36,28 @@ const char* sellerScopeLabel(SellerOrderScope scope) {
     return scope == SellerOrderScope::OwnShops ? "自己店家" : "預設店家";
 }
 
+const char* pickRandomCookingPhrase(std::mt19937& rng) {
+    static constexpr std::array<const char*, 5> kCookingPhrases = {
+        "賣家在加緊做餐了，鍋鏟都快甩出火星了...",
+        "主廚進入爆氣模式，大火快炒靈魂注入中...",
+        "廚房傳來神秘鍋氣，老闆邊哼歌邊瘋狂顛鍋中...",
+        "餐點緊急組裝中，廚師表示這份絕對給他加滿愛心...",
+        "後場火力全開！這速度連米其林評審都看傻了..."
+    };
+    std::uniform_int_distribution<std::size_t> dist(0, kCookingPhrases.size() - 1);
+    return kCookingPhrases[dist(rng)];
+}
+
 bool isDefaultShop(const Shop& shop,
                    const User& currentUser,
                    const std::set<std::string>& defaultShopIdSet) {
-    if (!defaultShopIdSet.empty()) {
-        return shop.sellerId == "U0002" && defaultShopIdSet.contains(shop.shopId);
+    if (shop.sellerId != "U0002") {
+        return false;
     }
-    return currentUser.userId != "U0002" && shop.sellerId == "U0002";
+    if (currentUser.userId != "U0002") {
+        return true;
+    }
+    return defaultShopIdSet.contains(shop.shopId);
 }
 
 std::vector<Shop*> collectShopsByScope(std::vector<Shop>& shops,
@@ -185,11 +205,17 @@ bool runSellerScopeSelector(std::istream& input,
               << keycap("Enter / q", initialPick ? "返回主選單" : "返回後台") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << frame.str() << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            return false;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                return false;
+            }
         }
         const std::string cmd = toLowerAscii(trim(stripCr(line)));
         if (cmd.empty() || cmd == "q" || cmd == "quit" || cmd == "b") {
@@ -227,17 +253,18 @@ std::string buildSellerScreen(const User& currentUser,
                               bool allBranchesOrders,
                               bool activeOrdersOnly,
                               const std::string& status,
-                              StatusKind statusKind) {
+                              StatusKind statusKind,
+                              bool isCooking = false) {
     std::ostringstream frame;
     const std::string scopeName = sellerScopeLabel(scope);
 
-    std::string rightMeta = "賣家: " + currentUser.username +
-                            "  •  " + scopeName + ": " + std::to_string(totalOwnedShops) +
-                            "  •  待處理: " + std::to_string(totalOwnedPending);
+    std::string rightMeta = "賣家:" + currentUser.username +
+                            " • " + scopeName + ":" + std::to_string(totalOwnedShops) +
+                            " • 待:" + std::to_string(totalOwnedPending);
     if (otherBranchPending > 0 && !allBranchesOrders) {
-        rightMeta += " (他店 " + std::to_string(otherBranchPending) + ")";
+        rightMeta += " (他店" + std::to_string(otherBranchPending) + ")";
     }
-    frame << renderBanner("賣家後台(" + scopeName + ")", rightMeta);
+    frame << renderBanner("賣家(" + scopeName + ")", rightMeta);
 
     // Left Panel (Products — all items, including off-shelf)
     std::vector<std::string> left;
@@ -289,7 +316,7 @@ std::string buildSellerScreen(const User& currentUser,
         left.push_back(boxRow(info.str(), kLeftW, ansi::kBorderAccent));
     }
     left.push_back(boxRow(std::string(ansi::kPrice) + "處理訂單：" + ansi::kText + "y 1" +
-                          ansi::kMuted + " 接單 → " + ansi::kText + "d 1" + ansi::kMuted + " 備餐完成（通知外送員）" + ansi::kReset,
+                          ansi::kMuted + " 接單（1-5 秒自動備餐完成）" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
     left.push_back(boxRow(std::string(ansi::kPrice) + "管理商品：" + ansi::kText + "a" +
                           ansi::kMuted + " 新增｜" + ansi::kText + "e 1" + ansi::kMuted + " 改價｜" +
@@ -299,17 +326,17 @@ std::string buildSellerScreen(const User& currentUser,
     // Right Panel (Orders — newest first, index matches y/n/d/i commands)
     std::vector<std::string> right;
     const std::string scopeTag = allBranchesOrders
-                                     ? (std::string(ansi::kBadgeGreen) + ansi::kBold + " 全" + scopeName + " " + ansi::kReset)
+                                     ? (std::string(ansi::kBadgeGreen) + ansi::kBold + " 全店 " + ansi::kReset)
                                      : (std::string(ansi::kMuted) + "本店" + ansi::kReset);
     const std::string filterTag = activeOrdersOnly
-                                      ? (std::string(ansi::kBadgeBlue) + ansi::kBold + " 進行中 " + ansi::kReset)
+                                      ? (std::string(ansi::kBadgeBlue) + ansi::kBold + " 進行 " + ansi::kReset)
                                       : (std::string(ansi::kMuted) + "全部" + ansi::kReset);
     const std::string countLabel = activeOrdersOnly
-                                       ? (" (" + std::to_string(visibleOrders.size()) + "/" +
+                                       ? ("(" + std::to_string(visibleOrders.size()) + "/" +
                                           std::to_string(scopeOrders.size()) + ")")
-                                       : (" (" + std::to_string(scopeOrders.size()) + ")");
+                                       : ("(" + std::to_string(scopeOrders.size()) + ")");
     const std::string ordBadge = std::string(ansi::kBadgeAmber) + ansi::kBold + " ORDERS " + ansi::kReset +
-                                 ansi::kPrice + countLabel + ansi::kReset + " " + scopeTag + " " + filterTag;
+                                 " " + ansi::kPrice + countLabel + ansi::kReset + " " + scopeTag + " " + filterTag;
     right.push_back(boxTop(ordBadge, kRightW, ansi::kBorderAmber));
 
     if (otherBranchPending > 0 && !allBranchesOrders) {
@@ -397,27 +424,32 @@ std::string buildSellerScreen(const User& currentUser,
           << keycap("m 1", "屬性")
           << keycap("u 1", "上下架")
           << keycap("x 1", "刪除")
-          << keycap("p 10", "調價%")
-          << keycap("w", "店資訊")
-          << keycap("s", "分店管理") << "\n"
+          << keycap("p 10", "調價%") << "\n"
           << " "
-          << keycap("y 1", "接單")
+          << keycap("y 1", "接單備餐")
           << keycap("n 1", "拒單")
-          << keycap("d 1", "備餐完")
           << keycap("g", allBranchesOrders ? "看本店" : "全範圍單")
-          << keycap("o", "切自己/預設")
           << keycap("f", activeOrdersOnly ? "全部訂單" : "只看進行中")
           << keycap("i 1", "詳情")
-          << keycap("k", "營收")
+          << keycap("k", "營收") << "\n"
+          << " "
+          << keycap("w", "店資訊")
+          << keycap("s", "分店管理")
+          << keycap("o", "切自己/預設")
           << keycap("h", "教學")
-          << keycap("q", "返回") << "\n\n"
-          << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
+          << keycap("q", "返回") << "\n\n";
+    if (isCooking) {
+        frame << ansi::kPrice << ansi::kBold << "⏳ 備餐中，請稍候..." << ansi::kReset << "\n";
+    } else {
+        frame << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
+    }
 
     return frame.str();
 }
 
 bool createShopForSeller(std::istream& input, std::ostream& output,
                          const User& currentUser, std::vector<Shop>& shops,
+                         const std::set<std::string>& reservedIds,
                          bool isFirstShop = true) {
     const std::string promptText = isFirstShop
                                        ? "此賣家帳號尚未建立店家，請先填寫店家資訊（直接按 Enter 可取消）。"
@@ -438,9 +470,12 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
     }
 
     std::vector<std::string> ids;
-    ids.reserve(shops.size());
+    ids.reserve(shops.size() + reservedIds.size());
     for (const auto& s : shops) {
         ids.push_back(s.shopId);
+    }
+    for (const auto& reservedId : reservedIds) {
+        ids.push_back(reservedId);
     }
     const std::string shopId = nextId("S", ids);
     shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category,
@@ -465,6 +500,7 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
                           ? "輸入 1-N 切換分店｜n 開設新分店｜t <編號> 快速開關店｜Enter 返回。"
                           : "輸入 1-N 切換預設店家｜t <編號> 快速開關店｜Enter 返回。";
     StatusKind msgKind = StatusKind::Info;
+    bool hasActionStatus = false;
 
     while (true) {
         std::vector<Shop*> ownedShops = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
@@ -484,7 +520,10 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
                         ansi::kAccent + " " + scopeName + "列表" + ansi::kReset,
                         innerW, ansi::kBorderAccent) << '\n';
         frame << boxRow(std::string(ansi::kMuted) +
-                        "編號 狀態   店家名稱                 分類   商品   待接   有效營收" + ansi::kReset,
+                        padRight("編號", 5) + padRight("狀態", 7) +
+                        padRight("店家名稱", 23) + padRight("分類", 7) +
+                        padLeft("商品", 5) + "  " + padLeft("待接", 5) + "  " +
+                        padLeft("有效營收", 9) + ansi::kReset,
                         innerW, ansi::kBorderAccent) << '\n';
         frame << boxDivider(innerW, ansi::kBorderAccent) << '\n';
 
@@ -524,13 +563,24 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
               << keycap("Enter", "返回後台") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << frame.str() << std::flush;
+        }
         std::string line;
-        if (!std::getline(input, line)) {
-            return currentIdx;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                return currentIdx;
+            }
         }
         line = trim(stripCr(line));
-        if (line.empty() || line == "b" || line == "q") {
+        const std::string lowerLine = toLowerAscii(line);
+        if (lowerLine.empty() || lowerLine == "b" || lowerLine == "q") {
+            if (hasActionStatus) {
+                outStatus = msg;
+                outKind = msgKind;
+            }
             return currentIdx;
         }
 
@@ -547,12 +597,13 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
                 msgKind = StatusKind::Error;
                 continue;
             }
-            if (createShopForSeller(input, output, currentUser, shops, false)) {
+            if (createShopForSeller(input, output, currentUser, shops, defaultShopIdSet, false)) {
                 changed = true;
                 const auto updatedOwned = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
                 currentIdx = updatedOwned.empty() ? 0 : (updatedOwned.size() - 1);
                 msg = "已成功開設新分店！「" + shops.back().name + "」（" + shops.back().shopId + "），可輸入編號或 Enter 進入管理。";
                 msgKind = StatusKind::Ok;
+                hasActionStatus = true;
             } else {
                 msg = "已取消開設新分店";
                 msgKind = StatusKind::Info;
@@ -572,6 +623,7 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
             changed = true;
             msg = "已將分店「" + s.name + "」設為" + (s.isOpen ? "營業中" : "休息中");
             msgKind = StatusKind::Ok;
+            hasActionStatus = true;
             continue;
         }
 
@@ -609,7 +661,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
         }
         auto initialScoped = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
         if (initialScoped.empty() && scope == SellerOrderScope::OwnShops) {
-            if (!createShopForSeller(input, output, currentUser, shops, true)) {
+            if (!createShopForSeller(input, output, currentUser, shops, defaultShopIdSet, true)) {
                 if (!input) {
                     return changed;
                 }
@@ -632,7 +684,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
     bool activeOrdersOnly = false;
     bool allBranchesOrders = false;
     std::string status = std::string("目前模式：「") + sellerScopeLabel(scope) +
-                         "」｜y 接單、d 備餐完｜s 管理分店｜o 切自己/預設";
+                         "」｜y 1 接單自動備餐｜s 管理分店｜o 切自己/預設";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -686,16 +738,22 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             visibleOrders = scopeOrders;
         }
 
-        output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
-                                    shopProducts, scopeOrders, visibleOrders, ownedShopNames,
-                                    otherBranchPending, totalOwnedPending,
-                                    allBranchesOrders, activeOrdersOnly,
-                                    status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
+                                        shopProducts, scopeOrders, visibleOrders, ownedShopNames,
+                                        otherBranchPending, totalOwnedPending,
+                                        allBranchesOrders, activeOrdersOnly,
+                                        status, statusKind)
+                   << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);
@@ -710,7 +768,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             break;
         } else if (cmd == "h" || cmd == "help" || cmd == "?") {
             runTutorialFlow(input, output, TutorialPage::Seller);
-            status = "已返回賣家後台（依畫面編號輸入 y 接單、d 備餐完成）";
+            status = "已返回賣家後台（輸入 y 1 接單，1-5 秒自動備餐完成）";
             statusKind = StatusKind::Info;
         } else if (cmd == "t") {
             toggleShopOpen(shop, !shop.isOpen);
@@ -744,7 +802,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             }
             if (nextScope == SellerOrderScope::OwnShops &&
                 collectShopsByScope(shops, currentUser, defaultShopIdSet, nextScope).empty()) {
-                if (!createShopForSeller(input, output, currentUser, shops, true)) {
+                if (!createShopForSeller(input, output, currentUser, shops, defaultShopIdSet, true)) {
                     status = "已取消建立新店家，維持目前模式";
                     statusKind = StatusKind::Info;
                     continue;
@@ -815,8 +873,13 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
-            changed = true;
-            status = "已更新商品「" + finalName + "」" + formatMoney(finalPrice);
+            if (finalName != oldName || finalPrice != oldPrice) {
+                changed = true;
+                status = "已更新商品「" + finalName + "」" + formatMoney(finalPrice);
+            } else {
+                status = "商品「" + finalName + "」未變更";
+                statusKind = StatusKind::Info;
+            }
         } else if (cmd == "m") {
             std::string idToken;
             std::string extra;
@@ -875,10 +938,16 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
-            changed = true;
-            status = "已更新「" + targetName + "」屬性（分類：" + (finalCat.empty() ? "未設定" : finalCat) +
-                     "｜" + (finalVeg ? "素" : "葷/未標") + "｜辣度 " + std::to_string(finalSpicy) +
-                     "｜過敏原：" + (finalAllergens.empty() ? "無" : finalAllergens) + "）";
+            if (finalCat != oldCat || finalVeg != oldVeg ||
+                finalSpicy != oldSpicy || finalAllergens != oldAllergens) {
+                changed = true;
+                status = "已更新「" + targetName + "」屬性（分類：" + (finalCat.empty() ? "未設定" : finalCat) +
+                         "｜" + (finalVeg ? "素" : "葷/未標") + "｜辣度 " + std::to_string(finalSpicy) +
+                         "｜過敏原：" + (finalAllergens.empty() ? "無" : finalAllergens) + "）";
+            } else {
+                status = "「" + targetName + "」屬性未變更";
+                statusKind = StatusKind::Info;
+            }
         } else if (cmd == "u") {
             std::string idToken;
             std::string extra;
@@ -923,6 +992,10 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             changed = true;
             status = "已永久刪除商品「" + targetName + "」（" + targetId + "）";
         } else if (cmd == "w") {
+            const std::string oldName = shop.name;
+            const std::string oldAddr = shop.address;
+            const double oldLat = shop.lat;
+            const double oldLng = shop.lng;
             const std::string newNameInput = readLineTrimmed(input, output,
                 std::string(ansi::kAccent) + "❯ 新店名（目前：" + shop.name + "，Enter 保持不變）: " + ansi::kReset);
             const std::string newAddrInput = readLineTrimmed(input, output,
@@ -944,9 +1017,15 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                     shop.lng = spot.lng;
                 }
             }
-            changed = true;
-            status = "已更新店家資訊：「" + shop.name + "」" +
-                     (shop.address.empty() ? "" : ("｜" + shop.address));
+            if (shop.name != oldName || shop.address != oldAddr ||
+                shop.lat != oldLat || shop.lng != oldLng) {
+                changed = true;
+                status = "已更新店家資訊：「" + shop.name + "」" +
+                         (shop.address.empty() ? "" : ("｜" + shop.address));
+            } else {
+                status = "店家資訊未變更";
+                statusKind = StatusKind::Info;
+            }
         } else if (cmd == "p" || cmd == "price") {
             std::string pctToken;
             std::string extra;
@@ -1042,7 +1121,48 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                     statusKind = StatusKind::Error;
                 } else {
                     changed = true;
-                    status = "已接單 " + orderId + "，狀態更新為「備餐中」" + orderBranchTag;
+                    static std::mt19937 cookingRng{std::random_device{}()};
+                    const std::string cookingPhrase = pickRandomCookingPhrase(cookingRng);
+                    std::uniform_int_distribution<int> waitDist(1, 5);
+                    const int waitSeconds = waitDist(cookingRng);
+
+                    // Update displayed order lists so the screen immediately shows [備餐中] + cooking message.
+                    for (auto& o : scopeOrders) {
+                        if (o.orderId == orderId) {
+                            o.status = mutOrder->status;
+                        }
+                    }
+                    for (auto& o : visibleOrders) {
+                        if (o.orderId == orderId) {
+                            o.status = mutOrder->status;
+                        }
+                    }
+                    const int nextTotalPending = std::max(0, totalOwnedPending - 1);
+                    const int nextOtherPending = (mutOrder->shopId != shop.shopId)
+                                                     ? std::max(0, otherBranchPending - 1)
+                                                     : otherBranchPending;
+                    const std::string cookingStatus =
+                        "已接單 " + orderId + orderBranchTag + "｜" + cookingPhrase;
+                    {
+                        std::lock_guard<std::mutex> ioLock(consoleMutex());
+                        output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
+                                                    shopProducts, scopeOrders, visibleOrders, ownedShopNames,
+                                                    nextOtherPending, nextTotalPending,
+                                                    allBranchesOrders, activeOrdersOnly,
+                                                    cookingStatus, StatusKind::Info, true)
+                               << std::flush;
+                    }
+                    if (&output == &std::cout) {
+                        std::this_thread::sleep_for(std::chrono::seconds(waitSeconds));
+                    }
+
+                    if (!markReadyForDriver(*mutOrder, errMsg)) {
+                        status = errMsg;
+                        statusKind = StatusKind::Error;
+                    } else {
+                        status = "訂單 " + orderId + " 備餐完成！狀態更新為「等待外送員」" + orderBranchTag;
+                        statusKind = StatusKind::Ok;
+                    }
                 }
             } else if (cmd == "n") {
                 Delivery* mutDelivery = findMutableDelivery(deliveries, orderId);

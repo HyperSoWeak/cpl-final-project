@@ -47,4 +47,14 @@ bool runDriverMenu(std::istream& input, std::ostream& output,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries);
 
+// 個人帳號總覽與歷史紀錄（一次查看買家／賣家／外送三端收支與歷史紀錄）
+void runAccountOverviewMenu(std::istream& input, std::ostream& output,
+                            const User& activeBuyer,
+                            const User& activeSeller,
+                            const User& activeDriver,
+                            const std::vector<Shop>& shops,
+                            const std::vector<Order>& orders,
+                            const std::vector<Delivery>& deliveries,
+                            const std::vector<std::string>& defaultShopIds = {});
+
 } // namespace cpl::food

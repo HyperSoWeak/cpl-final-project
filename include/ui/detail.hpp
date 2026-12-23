@@ -2,8 +2,11 @@
 
 #include "domain/common.hpp"
 
+#include <condition_variable>
 #include <iosfwd>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace cpl::food::ui {
@@ -54,10 +57,36 @@ enum class StatusKind {
 };
 
 // Rendering primitives shared by the role menus and the tutorial.
-SnowMode& currentSnowMode();
-int& snowTick();
+SnowMode currentSnowMode();
+void setSnowMode(SnowMode mode);
+int snowTick();
+int advanceSnowTick();
+std::mutex& consoleMutex();
 const char* snowModeLabel(SnowMode mode);
 std::string renderSnowGround(int width);
+
+// Pure C++23 background animator that updates the snow sky (rows 1-2) and
+// twinkling lights bar (row 4) while std::getline waits for user input.
+// Only animates when writing to std::cout so unit tests using stringstreams stay deterministic.
+class ScopedSnowAnimator {
+public:
+    ScopedSnowAnimator(std::ostream& output, int width, bool animateTree = false);
+    ~ScopedSnowAnimator();
+
+    ScopedSnowAnimator(const ScopedSnowAnimator&) = delete;
+    ScopedSnowAnimator& operator=(const ScopedSnowAnimator&) = delete;
+
+private:
+    void run();
+
+    std::ostream& output_;
+    int width_;
+    bool animateTree_;
+    std::mutex stateMtx_;
+    std::condition_variable cv_;
+    bool stop_ = false;
+    std::thread worker_;
+};
 int visibleWidth(const std::string& text);
 std::string truncateToWidth(const std::string& text, int maxWidth);
 std::string padRight(const std::string& text, int targetWidth);
