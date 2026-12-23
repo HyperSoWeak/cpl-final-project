@@ -33,7 +33,8 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                    std::vector<Shop>& shops,
                    std::vector<Product>& products,
                    std::vector<Order>& orders,
-                   std::vector<Delivery>& deliveries);
+                   std::vector<Delivery>& deliveries,
+                   const std::vector<std::string>& defaultShopIds = {});
 
 // 系統主選單迴圈（串接買家／賣家／外送員模式、登入與註冊，共用同一份即時訂單與商品資料）
 bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors,

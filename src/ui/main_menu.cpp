@@ -327,7 +327,7 @@ bool registerFlow(std::istream& input, std::ostream& output,
 
 bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors,
                  ApplicationState& state, const std::function<bool(std::string&)>& saveChanges) {
-    auto& [users, shops, products, orders, deliveries, buyerPreferences] = state;
+    auto& [users, shops, products, orders, deliveries, buyerPreferences, defaultShopIds] = state;
     User activeBuyer{"U0001", "buyer", "1234", Role::Buyer};
     User activeSeller{"U0002", "seller", "1234", Role::Seller};
     User activeDriver{"U0003", "driver", "1234", Role::Driver};
@@ -382,7 +382,7 @@ bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors
             checkpoint = openBuyerMenu();
             status = "已從買家端返回主選單";
         } else if (cmd == "2") {
-            checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries);
+            checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries, defaultShopIds);
             status = "已從賣家端返回主選單";
         } else if (cmd == "3") {
             checkpoint = runDriverMenu(input, output, activeDriver, shops, orders, deliveries);
@@ -400,7 +400,7 @@ bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors
                     checkpoint = openBuyerMenu();
                 } else if (loggedIn.role == Role::Seller) {
                     activeSeller = loggedIn;
-                    checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries);
+                    checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries, defaultShopIds);
                 } else {
                     activeDriver = loggedIn;
                     checkpoint = runDriverMenu(input, output, activeDriver, shops, orders, deliveries);

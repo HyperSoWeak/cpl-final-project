@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <set>
 #include <sstream>
 
 namespace cpl::food {
@@ -20,7 +21,199 @@ using text::stripCr;
 using text::toLowerAscii;
 using text::trim;
 
+enum class SellerOrderScope {
+    OwnShops,
+    DefaultShops,
+};
+
+const char* sellerScopeLabel(SellerOrderScope scope) {
+    return scope == SellerOrderScope::OwnShops ? "自己店家" : "預設店家";
+}
+
+bool isDefaultShop(const Shop& shop,
+                   const User& currentUser,
+                   const std::set<std::string>& defaultShopIdSet) {
+    if (!defaultShopIdSet.empty()) {
+        return shop.sellerId == "U0002" && defaultShopIdSet.contains(shop.shopId);
+    }
+    return currentUser.userId != "U0002" && shop.sellerId == "U0002";
+}
+
+std::vector<Shop*> collectShopsByScope(std::vector<Shop>& shops,
+                                       const User& currentUser,
+                                       const std::set<std::string>& defaultShopIdSet,
+                                       SellerOrderScope scope) {
+    std::vector<Shop*> result;
+    for (auto& s : shops) {
+        const bool isDef = isDefaultShop(s, currentUser, defaultShopIdSet);
+        if (scope == SellerOrderScope::DefaultShops) {
+            if (isDef) {
+                result.push_back(&s);
+            }
+        } else {
+            if (s.sellerId == currentUser.userId && !isDef) {
+                result.push_back(&s);
+            }
+        }
+    }
+    return result;
+}
+
+std::size_t pickInitialShopIdx(const std::vector<Shop*>& scopedShops,
+                               const std::vector<Order>& orders) {
+    const auto pendingShop = std::ranges::find_if(scopedShops, [&](const Shop* shop) {
+        return std::ranges::any_of(orders, [&](const Order& order) {
+            return order.shopId == shop->shopId && order.status == OrderStatus::PendingSeller;
+        });
+    });
+    return pendingShop == scopedShops.end()
+               ? 0
+               : static_cast<std::size_t>(pendingShop - scopedShops.begin());
+}
+
+struct ScopeSummary {
+    std::size_t shopCount = 0;
+    int pendingOrders = 0;
+    int activeOrders = 0;
+    std::string preview;
+};
+
+ScopeSummary summarizeScope(const std::vector<Shop*>& scopedShops,
+                            const std::vector<Order>& orders) {
+    ScopeSummary sum;
+    sum.shopCount = scopedShops.size();
+    std::set<std::string> ids;
+    for (const Shop* s : scopedShops) {
+        ids.insert(s->shopId);
+    }
+    for (const auto& o : orders) {
+        if (!ids.contains(o.shopId)) {
+            continue;
+        }
+        if (o.status == OrderStatus::PendingSeller) {
+            ++sum.pendingOrders;
+        }
+        if (o.status != OrderStatus::Completed && o.status != OrderStatus::Cancelled) {
+            ++sum.activeOrders;
+        }
+    }
+    if (scopedShops.size() == 1) {
+        sum.preview = scopedShops[0]->name;
+    } else if (scopedShops.size() > 1) {
+        sum.preview = scopedShops[0]->name + " 等" + std::to_string(scopedShops.size()) + "家";
+    }
+    return sum;
+}
+
+bool runSellerScopeSelector(std::istream& input,
+                            std::ostream& output,
+                            const User& currentUser,
+                            std::vector<Shop>& shops,
+                            const std::vector<Order>& orders,
+                            const std::set<std::string>& defaultShopIdSet,
+                            SellerOrderScope& outScope,
+                            bool initialPick = true) {
+    std::string msg = initialPick
+                          ? "請選擇要查看的訂單範圍：1 查看自己店家的訂單｜2 查看預設店家的訂單｜Enter 返回主選單。"
+                          : "切換檢視範圍：1 自己店家的訂單｜2 預設店家的訂單｜Enter 返回目前後台。";
+    StatusKind msgKind = StatusKind::Info;
+
+    while (true) {
+        const auto ownShops = collectShopsByScope(shops, currentUser, defaultShopIdSet, SellerOrderScope::OwnShops);
+        const auto defaultShops = collectShopsByScope(shops, currentUser, defaultShopIdSet, SellerOrderScope::DefaultShops);
+        const ScopeSummary ownSum = summarizeScope(ownShops, orders);
+        const ScopeSummary defSum = summarizeScope(defaultShops, orders);
+
+        std::ostringstream frame;
+        frame << renderBanner(initialPick ? "賣家端  •  選擇訂單範圍" : "賣家端  •  切換訂單範圍",
+                              "賣家: " + currentUser.username);
+
+        const int innerW = kTotalW - 2;
+        frame << boxTop(std::string(ansi::kBadgeAmber) + ansi::kBold + " MODE " + ansi::kReset +
+                        ansi::kPrice + " 選擇要管理的店家與訂單（避免介面混亂）" + ansi::kReset,
+                        innerW, ansi::kBorderAmber) << '\n';
+        frame << boxRow("", innerW, ansi::kBorderAmber) << '\n';
+
+        frame << boxRow(std::string(ansi::kAccent) + ansi::kBold + "[ 1] " + ansi::kReset +
+                        ansi::kBold + ansi::kText + "查看自己店家的訂單" + ansi::kReset +
+                        (ownSum.pendingOrders > 0
+                             ? (std::string("  ") + ansi::kBadgeRed + ansi::kBold + " 待確認 " +
+                                std::to_string(ownSum.pendingOrders) + " " + ansi::kReset)
+                             : ""),
+                        innerW, ansi::kBorderAmber) << '\n';
+        if (ownSum.shopCount == 0) {
+            frame << boxRow(std::string(ansi::kMuted) +
+                            "     尚未建立自己的店家（選擇此項後將引導建立新店家）" + ansi::kReset,
+                            innerW, ansi::kBorderAmber) << '\n';
+        } else {
+            frame << boxRow(std::string(ansi::kMuted) + "     共 " + std::to_string(ownSum.shopCount) +
+                            " 間店家｜待確認 " + std::to_string(ownSum.pendingOrders) +
+                            " 筆｜進行中 " + std::to_string(ownSum.activeOrders) +
+                            " 筆（" + ownSum.preview + "）" + ansi::kReset,
+                            innerW, ansi::kBorderAmber) << '\n';
+        }
+
+        frame << boxRow("", innerW, ansi::kBorderAmber) << '\n';
+        frame << boxDivider(innerW, ansi::kBorderAmber) << '\n';
+        frame << boxRow("", innerW, ansi::kBorderAmber) << '\n';
+
+        frame << boxRow(std::string(ansi::kPrice) + ansi::kBold + "[ 2] " + ansi::kReset +
+                        ansi::kBold + ansi::kText + "查看預設店家的訂單" + ansi::kReset +
+                        (defSum.pendingOrders > 0
+                             ? (std::string("  ") + ansi::kBadgeAmber + ansi::kBold + " 待確認 " +
+                                std::to_string(defSum.pendingOrders) + " " + ansi::kReset)
+                             : ""),
+                        innerW, ansi::kBorderAmber) << '\n';
+        if (defSum.shopCount == 0) {
+            frame << boxRow(std::string(ansi::kMuted) +
+                            "     目前沒有系統預設店家" + ansi::kReset,
+                            innerW, ansi::kBorderAmber) << '\n';
+        } else {
+            frame << boxRow(std::string(ansi::kMuted) + "     共 " + std::to_string(defSum.shopCount) +
+                            " 間預設店家｜待確認 " + std::to_string(defSum.pendingOrders) +
+                            " 筆｜進行中 " + std::to_string(defSum.activeOrders) +
+                            " 筆（" + defSum.preview + "）" + ansi::kReset,
+                            innerW, ansi::kBorderAmber) << '\n';
+        }
+
+        frame << boxRow("", innerW, ansi::kBorderAmber) << '\n';
+        frame << boxBottom(innerW, ansi::kBorderAmber) << "\n\n";
+        frame << renderStatusBox(msg, msgKind);
+        frame << " " << keycap("1", "自己店家訂單")
+              << keycap("2", "預設店家訂單")
+              << keycap("Enter / q", initialPick ? "返回主選單" : "返回後台") << "\n\n"
+              << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
+
+        output << frame.str() << std::flush;
+
+        std::string line;
+        if (!std::getline(input, line)) {
+            return false;
+        }
+        const std::string cmd = toLowerAscii(trim(stripCr(line)));
+        if (cmd.empty() || cmd == "q" || cmd == "quit" || cmd == "b") {
+            return false;
+        }
+        if (cmd == "1") {
+            outScope = SellerOrderScope::OwnShops;
+            return true;
+        }
+        if (cmd == "2") {
+            if (defaultShops.empty()) {
+                msg = "目前沒有預設店家可查看，請輸入 1 查看或建立自己的店家。";
+                msgKind = StatusKind::Error;
+                continue;
+            }
+            outScope = SellerOrderScope::DefaultShops;
+            return true;
+        }
+        msg = "無效選項：「" + cmd + "」，請輸入 1（自己店家）、2（預設店家），或按 Enter 返回。";
+        msgKind = StatusKind::Error;
+    }
+}
+
 std::string buildSellerScreen(const User& currentUser,
+                              SellerOrderScope scope,
                               const Shop& shop,
                               std::size_t shopPos,
                               std::size_t totalOwnedShops,
@@ -35,14 +228,15 @@ std::string buildSellerScreen(const User& currentUser,
                               const std::string& status,
                               StatusKind statusKind) {
     std::ostringstream frame;
+    const std::string scopeName = sellerScopeLabel(scope);
 
     std::string rightMeta = "賣家: " + currentUser.username +
-                            "  •  分店: " + std::to_string(totalOwnedShops) +
+                            "  •  " + scopeName + ": " + std::to_string(totalOwnedShops) +
                             "  •  待處理: " + std::to_string(totalOwnedPending);
     if (otherBranchPending > 0 && !allBranchesOrders) {
         rightMeta += " (他店 " + std::to_string(otherBranchPending) + ")";
     }
-    frame << renderBanner("賣家管理後台", rightMeta);
+    frame << renderBanner("賣家後台(" + scopeName + ")", rightMeta);
 
     // Left Panel (Products — all items, including off-shelf)
     std::vector<std::string> left;
@@ -104,7 +298,7 @@ std::string buildSellerScreen(const User& currentUser,
     // Right Panel (Orders — newest first, index matches y/n/d/i commands)
     std::vector<std::string> right;
     const std::string scopeTag = allBranchesOrders
-                                     ? (std::string(ansi::kBadgeGreen) + ansi::kBold + " 全分店 " + ansi::kReset)
+                                     ? (std::string(ansi::kBadgeGreen) + ansi::kBold + " 全" + scopeName + " " + ansi::kReset)
                                      : (std::string(ansi::kMuted) + "本店" + ansi::kReset);
     const std::string filterTag = activeOrdersOnly
                                       ? (std::string(ansi::kBadgeBlue) + ansi::kBold + " 進行中 " + ansi::kReset)
@@ -181,7 +375,7 @@ std::string buildSellerScreen(const User& currentUser,
             activeRevenue = calculateShopRevenueStats(scopeOrders, shop.shopId).activeRevenue;
         }
         const int revClamped = static_cast<int>(std::min<long long>(activeRevenue, std::numeric_limits<int>::max()));
-        const std::string label = allBranchesOrders ? "全分店有效金額" : "有效訂單金額";
+        const std::string label = allBranchesOrders ? ("全" + scopeName + "有效金額") : "有效訂單金額";
         const std::string revStr = formatMoney(revClamped);
         const int spaceBetween = std::max(1, (kRightW - 2) - visibleWidth(label) - visibleWidth(revStr));
         std::ostringstream revRow;
@@ -209,7 +403,8 @@ std::string buildSellerScreen(const User& currentUser,
           << keycap("y 1", "接單")
           << keycap("n 1", "拒單")
           << keycap("d 1", "備餐完")
-          << keycap("g", allBranchesOrders ? "看本店" : "全分店單")
+          << keycap("g", allBranchesOrders ? "看本店" : "全範圍單")
+          << keycap("o", "切自己/預設")
           << keycap("f", activeOrdersOnly ? "全部訂單" : "只看進行中")
           << keycap("i 1", "詳情")
           << keycap("k", "營收")
@@ -248,6 +443,8 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
 
 std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
                                   const User& currentUser,
+                                  SellerOrderScope scope,
+                                  const std::set<std::string>& defaultShopIdSet,
                                   std::vector<Shop>& shops,
                                   const std::vector<Product>& allProducts,
                                   const std::vector<Order>& orders,
@@ -255,16 +452,15 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
                                   bool& changed,
                                   std::string& outStatus,
                                   StatusKind& outKind) {
-    std::string msg = "輸入 1-N 切換分店｜n 開設新分店｜t <編號> 快速開關店｜Enter 返回。";
+    const bool allowCreate = (scope == SellerOrderScope::OwnShops);
+    const std::string scopeName = sellerScopeLabel(scope);
+    std::string msg = allowCreate
+                          ? "輸入 1-N 切換分店｜n 開設新分店｜t <編號> 快速開關店｜Enter 返回。"
+                          : "輸入 1-N 切換預設店家｜t <編號> 快速開關店｜Enter 返回。";
     StatusKind msgKind = StatusKind::Info;
 
     while (true) {
-        std::vector<Shop*> ownedShops;
-        for (auto& s : shops) {
-            if (s.sellerId == currentUser.userId) {
-                ownedShops.push_back(&s);
-            }
-        }
+        std::vector<Shop*> ownedShops = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
         if (ownedShops.empty()) {
             return 0;
         }
@@ -273,12 +469,12 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
         }
 
         std::ostringstream frame;
-        frame << renderBanner("分店管理中心", currentUser.username + "  •  共 " +
-                              std::to_string(ownedShops.size()) + " 間分店");
+        frame << renderBanner("分店管理中心  •  " + scopeName, currentUser.username + "  •  共 " +
+                              std::to_string(ownedShops.size()) + " 間店家");
 
         const int innerW = kTotalW - 2;
         frame << boxTop(std::string(ansi::kBadgeBlue) + ansi::kBold + " BRANCHES " + ansi::kReset +
-                        ansi::kAccent + " 我的分店列表" + ansi::kReset,
+                        ansi::kAccent + " " + scopeName + "列表" + ansi::kReset,
                         innerW, ansi::kBorderAccent) << '\n';
         frame << boxRow(std::string(ansi::kMuted) +
                         "編號 狀態   店家名稱                 分類   商品   待接   有效營收" + ansi::kReset,
@@ -313,9 +509,11 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
         }
         frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
         frame << renderStatusBox(msg, msgKind);
-        frame << " " << keycap("1-" + std::to_string(ownedShops.size()), "切換分店")
-              << keycap("n", "開設新分店")
-              << keycap("t 1", "開關分店")
+        frame << " " << keycap("1-" + std::to_string(ownedShops.size()), "切換分店");
+        if (allowCreate) {
+            frame << keycap("n", "開設新分店");
+        }
+        frame << keycap("t 1", "開關分店")
               << keycap("Enter", "返回後台") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
@@ -337,17 +535,15 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
         cmd = toLowerAscii(cmd);
 
         if (cmd == "n" || cmd == "new" || cmd == "add") {
+            if (!allowCreate) {
+                msg = "預設店家模式不可新增分店，請返回後台按 o 切至「自己店家」模式建立新店家。";
+                msgKind = StatusKind::Error;
+                continue;
+            }
             if (createShopForSeller(input, output, currentUser, shops, false)) {
                 changed = true;
-                std::size_t newIdx = 0;
-                std::size_t count = 0;
-                for (const auto& s : shops) {
-                    if (s.sellerId == currentUser.userId) {
-                        newIdx = count;
-                        ++count;
-                    }
-                }
-                currentIdx = newIdx;
+                const auto updatedOwned = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
+                currentIdx = updatedOwned.empty() ? 0 : (updatedOwned.size() - 1);
                 msg = "已成功開設新分店！「" + shops.back().name + "」（" + shops.back().shopId + "），可輸入編號或 Enter 進入管理。";
                 msgKind = StatusKind::Ok;
             } else {
@@ -374,7 +570,9 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
 
         int choice = 0;
         if (!parseInt(line, choice) || choice < 1 || choice > static_cast<int>(ownedShops.size())) {
-            msg = "請輸入 1-" + std::to_string(ownedShops.size()) + "、n 新增分店、t <編號> 開關店，或 Enter 返回。";
+            msg = allowCreate
+                      ? ("請輸入 1-" + std::to_string(ownedShops.size()) + "、n 新增分店、t <編號> 開關店，或 Enter 返回。")
+                      : ("請輸入 1-" + std::to_string(ownedShops.size()) + "、t <編號> 開關店，或 Enter 返回。");
             msgKind = StatusKind::Error;
             continue;
         }
@@ -392,38 +590,42 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                    std::vector<Shop>& shops,
                    std::vector<Product>& products,
                    std::vector<Order>& orders,
-                   std::vector<Delivery>& deliveries) {
-    auto collectOwned = [&]() {
-        std::vector<Shop*> owned;
-        for (auto& s : shops) {
-            if (s.sellerId == currentUser.userId) {
-                owned.push_back(&s);
-            }
-        }
-        return owned;
-    };
+                   std::vector<Delivery>& deliveries,
+                   const std::vector<std::string>& defaultShopIds) {
+    const std::set<std::string> defaultShopIdSet(defaultShopIds.begin(), defaultShopIds.end());
 
     bool changed = false;
-    std::vector<Shop*> ownedShops = collectOwned();
-    if (ownedShops.empty()) {
-        if (!createShopForSeller(input, output, currentUser, shops)) {
-            return false;
+    SellerOrderScope scope = SellerOrderScope::OwnShops;
+    while (true) {
+        if (!runSellerScopeSelector(input, output, currentUser, shops, orders, defaultShopIdSet, scope, true)) {
+            return changed;
         }
-        changed = true;
-        ownedShops = collectOwned();
+        auto initialScoped = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
+        if (initialScoped.empty() && scope == SellerOrderScope::OwnShops) {
+            if (!createShopForSeller(input, output, currentUser, shops, true)) {
+                if (!input) {
+                    return changed;
+                }
+                continue;
+            }
+            changed = true;
+            initialScoped = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
+        }
+        if (!initialScoped.empty()) {
+            break;
+        }
     }
 
-    const auto pendingShop = std::ranges::find_if(ownedShops, [&](const Shop* shop) {
-        return std::ranges::any_of(orders, [&](const Order& order) {
-            return order.shopId == shop->shopId && order.status == OrderStatus::PendingSeller;
-        });
-    });
-    std::size_t currentShopIdx = pendingShop == ownedShops.end()
-                                     ? 0
-                                     : static_cast<std::size_t>(pendingShop - ownedShops.begin());
+    auto collectOwned = [&]() {
+        return collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
+    };
+
+    std::vector<Shop*> ownedShops = collectOwned();
+    std::size_t currentShopIdx = pickInitialShopIdx(ownedShops, orders);
     bool activeOrdersOnly = false;
     bool allBranchesOrders = false;
-    std::string status = "依畫面編號輸入 y 接單、d 備餐完成｜s 管理／新增分店｜g 跨店接單";
+    std::string status = std::string("目前模式：「") + sellerScopeLabel(scope) +
+                         "」｜y 接單、d 備餐完｜s 管理分店｜o 切自己/預設";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -477,7 +679,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             visibleOrders = scopeOrders;
         }
 
-        output << buildSellerScreen(currentUser, shop, currentShopIdx, ownedShops.size(),
+        output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
                                     shopProducts, scopeOrders, visibleOrders, ownedShopNames,
                                     otherBranchPending, totalOwnedPending,
                                     allBranchesOrders, activeOrdersOnly,
@@ -524,8 +726,31 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                 currentShopIdx = static_cast<std::size_t>(target - 1);
                 status = "已切換管理分店至「" + ownedShops[currentShopIdx]->name + "」";
             } else {
-                currentShopIdx = runSellerShopSelector(input, output, currentUser, shops, products, orders, currentShopIdx, changed, status, statusKind);
+                currentShopIdx = runSellerShopSelector(input, output, currentUser, scope, defaultShopIdSet, shops, products, orders, currentShopIdx, changed, status, statusKind);
             }
+        } else if (cmd == "o" || cmd == "mode" || cmd == "scope") {
+            SellerOrderScope nextScope = scope;
+            if (!runSellerScopeSelector(input, output, currentUser, shops, orders, defaultShopIdSet, nextScope, false)) {
+                status = std::string("維持目前模式：「") + sellerScopeLabel(scope) + "」";
+                statusKind = StatusKind::Info;
+                continue;
+            }
+            if (nextScope == SellerOrderScope::OwnShops &&
+                collectShopsByScope(shops, currentUser, defaultShopIdSet, nextScope).empty()) {
+                if (!createShopForSeller(input, output, currentUser, shops, true)) {
+                    status = "已取消建立新店家，維持目前模式";
+                    statusKind = StatusKind::Info;
+                    continue;
+                }
+                changed = true;
+            }
+            scope = nextScope;
+            ownedShops = collectOwned();
+            currentShopIdx = pickInitialShopIdx(ownedShops, orders);
+            allBranchesOrders = false;
+            status = std::string("已切換為「") + sellerScopeLabel(scope) + "」模式（共 " +
+                     std::to_string(ownedShops.size()) + " 間店家）";
+            statusKind = StatusKind::Ok;
         } else if (cmd == "a") {
             const std::string name = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 新商品名稱（Enter 取消）: " + ansi::kReset);
             if (name.empty()) {
@@ -747,7 +972,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
         } else if (cmd == "g" || cmd == "all") {
             allBranchesOrders = !allBranchesOrders;
             status = allBranchesOrders
-                         ? "訂單面板已切換為「全分店訂單總覽」（可直接接取任一分店訂單）"
+                         ? (std::string("訂單面板已切換為「全") + sellerScopeLabel(scope) + "訂單總覽」（可直接接取此範圍內任一店家訂單）")
                          : "訂單面板已切換為「僅顯示本店訂單」";
             statusKind = StatusKind::Info;
         } else if (cmd == "f" || cmd == "filter") {
