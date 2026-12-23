@@ -223,6 +223,23 @@ TEST(SellerMenuTest, ExitsCleanlyWhenCancellingScopeSelector) {
     EXPECT_FALSE(runSellerMenu(input, output, seller, shops, products, orders, deliveries, defaultShopIds));
 }
 
+TEST(SellerMenuTest, NewOwnShopAvoidsReservedDefaultShopIds) {
+    User seller{"U0002", "seller", "1234", Role::Seller};
+    std::vector<Shop> shops;
+    std::vector<Product> products;
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    const std::vector<std::string> defaultShopIds{"S0001", "S0002"};
+
+    std::istringstream input("1\nBrand New Shop\nAddr\nCafe\nq\n");
+    std::ostringstream output;
+
+    EXPECT_TRUE(runSellerMenu(input, output, seller, shops, products, orders, deliveries, defaultShopIds));
+    ASSERT_EQ(shops.size(), 1u);
+    EXPECT_EQ(shops[0].shopId, "S0003");
+    EXPECT_EQ(shops[0].name, "Brand New Shop");
+}
+
 TEST(DriverMenuTest, ShowsHelpAndCompletesDeliveryThroughCommands) {
     const User driver{"U0003", "driver", "1234", Role::Driver};
     const std::vector<Shop> shops{{"S0001", "U0002", "Demo Shop", "Test Address", true}};

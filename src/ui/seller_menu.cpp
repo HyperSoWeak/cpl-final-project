@@ -417,6 +417,7 @@ std::string buildSellerScreen(const User& currentUser,
 
 bool createShopForSeller(std::istream& input, std::ostream& output,
                          const User& currentUser, std::vector<Shop>& shops,
+                         const std::set<std::string>& reservedIds,
                          bool isFirstShop = true) {
     const std::string promptText = isFirstShop
                                        ? "此賣家帳號尚未建立店家，請先填寫店家資訊（直接按 Enter 可取消）。"
@@ -432,9 +433,12 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
     const std::string category = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 餐點分類（例：便當、麵食）: " + ansi::kReset);
 
     std::vector<std::string> ids;
-    ids.reserve(shops.size());
+    ids.reserve(shops.size() + reservedIds.size());
     for (const auto& s : shops) {
         ids.push_back(s.shopId);
+    }
+    for (const auto& reservedId : reservedIds) {
+        ids.push_back(reservedId);
     }
     const std::string shopId = nextId("S", ids);
     shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category});
@@ -540,7 +544,7 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
                 msgKind = StatusKind::Error;
                 continue;
             }
-            if (createShopForSeller(input, output, currentUser, shops, false)) {
+            if (createShopForSeller(input, output, currentUser, shops, defaultShopIdSet, false)) {
                 changed = true;
                 const auto updatedOwned = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
                 currentIdx = updatedOwned.empty() ? 0 : (updatedOwned.size() - 1);
@@ -602,7 +606,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
         }
         auto initialScoped = collectShopsByScope(shops, currentUser, defaultShopIdSet, scope);
         if (initialScoped.empty() && scope == SellerOrderScope::OwnShops) {
-            if (!createShopForSeller(input, output, currentUser, shops, true)) {
+            if (!createShopForSeller(input, output, currentUser, shops, defaultShopIdSet, true)) {
                 if (!input) {
                     return changed;
                 }
@@ -737,7 +741,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             }
             if (nextScope == SellerOrderScope::OwnShops &&
                 collectShopsByScope(shops, currentUser, defaultShopIdSet, nextScope).empty()) {
-                if (!createShopForSeller(input, output, currentUser, shops, true)) {
+                if (!createShopForSeller(input, output, currentUser, shops, defaultShopIdSet, true)) {
                     status = "已取消建立新店家，維持目前模式";
                     statusKind = StatusKind::Info;
                     continue;
