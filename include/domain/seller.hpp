@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common.hpp"
+#include "domain/common.hpp"
 #include <string>
 #include <vector>
 

@@ -1,4 +1,4 @@
-#include "storage.hpp"
+#include "storage/storage.hpp"
 
 #include <gtest/gtest.h>
 
@@ -57,10 +57,10 @@ TEST(StorageFileTest, RoundTripAndOverwrite) {
 
     Order first{"O0001", "U0001", "S0001", 300, OrderStatus::AcceptedByDriver, "2026-12-07 21:00",
                 {{"P0001", odd, 2, 150, odd}, {"P0002", "湯", 1, 0, ""}}};
-    Order second{"O0002", "U0001", "S0001", 0, OrderStatus::PendingSeller, "", {}};
+    Order second{"O0002", "U0001", "S0001", 0, OrderStatus::Cancelled, "", {}};
     std::vector<Order> orders;
     std::vector<Delivery> deliveries;
-    ASSERT_TRUE(storage.saveOrders({first, second}, {{"D0001", "O0001", "", DeliveryStatus::Assigned}}, err));
+    ASSERT_TRUE(storage.saveOrders({first, second}, {{"D0001", "O0001", "U0003", DeliveryStatus::Assigned}}, err));
     ASSERT_TRUE(storage.loadOrders(orders, deliveries, err)) << err;
     ASSERT_EQ(orders.size(), 2u);
     ASSERT_EQ(orders[0].items.size(), 2u);
@@ -104,12 +104,12 @@ TEST(StorageFileTest, ReadsCatalogWithoutMetadata) {
 TEST(StorageFileTest, SaveOrdersRejectsDuplicateOrderIds) {
     const Storage storage(tempPaths());
     std::string err;
-    const Order a{"O0001", "U0001", "S0001", 100, OrderStatus::PendingSeller, "2026-12-22 12:00", {}};
-    const Order b{"O0001", "U0002", "S0001", 200, OrderStatus::PendingSeller, "2026-12-22 12:05", {}};
+    const Order a{"O0001", "U0001", "S0001", 100, OrderStatus::Cancelled, "2026-12-22 12:00", {}};
+    const Order b{"O0001", "U0002", "S0001", 200, OrderStatus::Cancelled, "2026-12-22 12:05", {}};
     EXPECT_FALSE(storage.saveOrders({a, b}, {}, err));
     EXPECT_FALSE(err.empty());
 
-    const Order emptyId{"", "U0001", "S0001", 100, OrderStatus::PendingSeller, "2026-12-22 12:00", {}};
+    const Order emptyId{"", "U0001", "S0001", 100, OrderStatus::Cancelled, "2026-12-22 12:00", {}};
     err.clear();
     EXPECT_FALSE(storage.saveOrders({emptyId}, {}, err));
     EXPECT_FALSE(err.empty());
@@ -142,7 +142,7 @@ TEST(StorageFileTest, LoadRejectsNegativeOrderTotalUnitPriceAndSpicyLevel) {
 TEST(StorageFileTest, NextIdIgnoresNegativeSuffixAndGuardsOverflow) {
     EXPECT_EQ(Storage::nextId("P", {"P-1", "P-99", "P0003"}), "P0004");
     EXPECT_EQ(Storage::nextId("P", {"P-1"}), "P0001");
-    EXPECT_EQ(Storage::nextId("P", {"P9223372036854775807"}), "P9223372036854775807");
+    EXPECT_EQ(Storage::nextId("P", {"P9223372036854775807", "P0001"}), "P0002");
 }
 
 TEST(StorageFileTest, FailedWriteLeavesNoTempFile) {
@@ -158,4 +158,26 @@ TEST(StorageFileTest, FailedWriteLeavesNoTempFile) {
     tempPath += ".tmp";
     EXPECT_FALSE(std::filesystem::exists(tempPath));
     std::filesystem::remove_all(paths.productsFile.parent_path());
+}
+
+
+TEST(StorageFileTest, RejectsOrdersWithMissingOrMismatchedDelivery) {
+    const auto paths = tempPaths();
+    const Storage storage(paths);
+    ASSERT_TRUE(storage.ensureDataDir());
+    const Order waiting{"O0001", "U0001", "S0001", 100, OrderStatus::WaitingDriver, "", {}};
+    std::string err;
+    EXPECT_FALSE(storage.saveOrders({waiting}, {}, err));
+    EXPECT_FALSE(storage.saveOrders({waiting}, {{"D0001", waiting.orderId, "U0003",
+                                                 DeliveryStatus::Delivered}}, err));
+
+    for (const auto* record : {"O0001|U0001|S0001|100|WaitingDriver|||||\n",
+                               "O0001|U0001|S0001|100|WaitingDriver||D0001|U0003|Delivered|\n"}) {
+        std::ofstream(paths.ordersFile) << record;
+        std::vector<Order> orders;
+        std::vector<Delivery> deliveries;
+        EXPECT_FALSE(storage.loadOrders(orders, deliveries, err));
+        EXPECT_TRUE(orders.empty());
+        EXPECT_TRUE(deliveries.empty());
+    }
 }

@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
-#include "buyer.hpp"
-#include "seller.hpp"
-#include "storage.hpp"
+#include "domain/buyer.hpp"
+#include "domain/seller.hpp"
+#include "storage/storage.hpp"
 
 #include <limits>
 #include <string>

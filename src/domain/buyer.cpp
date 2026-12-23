@@ -1,8 +1,9 @@
-#include "buyer.hpp"
+#include "domain/buyer.hpp"
+
+#include "domain/id.hpp"
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
@@ -117,30 +118,6 @@ bool removeCartLine(Cart& cart,
         cart.shopId.clear();
     }
     return true;
-}
-
-std::string generateNextPrefixedId(std::string_view prefix,
-                                   const std::vector<std::string>& ids) {
-    long long maxNum = 0;
-    for (const auto& id : ids) {
-        if (!id.starts_with(prefix) || id.size() == prefix.size()) {
-            continue;
-        }
-        const char* first = id.data() + prefix.size();
-        const char* last = id.data() + id.size();
-        if (std::isdigit(static_cast<unsigned char>(*first)) == 0) {
-            continue;
-        }
-        long long value = 0;
-        const auto [ptr, ec] = std::from_chars(first, last, value);
-        if (ec == std::errc{} && ptr == last &&
-            value > maxNum && value < std::numeric_limits<long long>::max()) {
-            maxNum = value;
-        }
-    }
-    std::ostringstream oss;
-    oss << prefix << std::setw(4) << std::setfill('0') << (maxNum + 1);
-    return oss.str();
 }
 
 std::string toLowerAscii(std::string_view input) {
@@ -336,7 +313,7 @@ bool checkoutCart(const std::string& buyerId,
     }
 
     Order newOrder;
-    newOrder.orderId = generateNextPrefixedId("O", existingOrderIds);
+    newOrder.orderId = nextId("O", existingOrderIds);
     newOrder.buyerId = buyerId;
     newOrder.shopId = targetShopId;
     newOrder.totalPrice = static_cast<int>(computedTotal);
@@ -345,7 +322,7 @@ bool checkoutCart(const std::string& buyerId,
     newOrder.items = std::move(orderItems);
 
     Delivery newDelivery;
-    newDelivery.deliveryId = generateNextPrefixedId("D", existingDeliveryIds);
+    newDelivery.deliveryId = nextId("D", existingDeliveryIds);
     newDelivery.orderId = newOrder.orderId;
     newDelivery.driverId.clear();
     // NOTE: common.hpp 目前未定義「尚未指派外送員」的獨立狀態；此處先沿用 Assigned，
@@ -1227,7 +1204,7 @@ bool addShopReview(std::vector<ShopReview>& reviews,
     }
 
     outReview = ShopReview{
-        generateNextPrefixedId("R", ids), shopId, buyerId, rating, comment, ""};
+        nextId("R", ids), shopId, buyerId, rating, comment, ""};
     reviews.push_back(outReview);
     return true;
 }

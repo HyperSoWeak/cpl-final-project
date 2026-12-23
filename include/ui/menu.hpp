@@ -1,8 +1,8 @@
 #pragma once
 
-#include "buyer.hpp"
+#include "domain/buyer.hpp"
 #include <functional>
-#include <map>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -15,23 +15,12 @@
 
 namespace cpl::food {
 
-// 安全讀取指定範圍內的整數 [minVal, maxVal]：
-// - 處理使用者輸入非數字、空白或超出範圍的情況，避免 std::cin 進入 fail 狀態造成無窮迴圈
-// - 若使用者輸入取消指令或達到重試上限可回傳 false
-bool readIntInRange(const std::string& prompt, int minVal, int maxVal, int& outVal);
+struct ApplicationState;
 
-// 安全讀取一行文字並去除前後空白字元（使用 std::getline）
-std::string readLineTrimmed(const std::string& prompt);
-
-// 登入流程：輸入帳號與密碼，比對 users 列表；成功時填入 outLoggedInUser 並回傳 true
-bool loginFlow(const std::vector<User>& users, User& outLoggedInUser);
-
-// 註冊流程：輸入新帳號、密碼與選擇角色（Buyer / Seller / Driver），
-// 檢查帳號不可重複後加入 users，填入 outNewUser 並回傳 true
-bool registerFlow(std::vector<User>& users, User& outNewUser);
-
+// Role menus report whether persistent application data changed.
 // 買家主選單迴圈（瀏覽店家菜單、管理購物車與結帳、查看個人訂單）
-void runBuyerMenu(const User& currentUser,
+bool runBuyerMenu(std::istream& input, std::ostream& output,
+                  const User& currentUser,
                   BuyerPreferences& prefs,
                   std::vector<Shop>& shops,
                   std::vector<Product>& products,
@@ -39,23 +28,20 @@ void runBuyerMenu(const User& currentUser,
                   std::vector<Delivery>& deliveries);
 
 // 賣家主選單迴圈（管理店家營業與商品菜單、查看與處理訂單）
-void runSellerMenu(User& currentUser,
+bool runSellerMenu(std::istream& input, std::ostream& output,
+                   User& currentUser,
                    std::vector<Shop>& shops,
                    std::vector<Product>& products,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries);
 
 // 系統主選單迴圈（串接買家／賣家／外送員模式、登入與註冊，共用同一份即時訂單與商品資料）
-bool runMainMenu(std::vector<User>& users,
-                 std::vector<Shop>& shops,
-                 std::vector<Product>& products,
-                 std::vector<Order>& orders,
-                 std::vector<Delivery>& deliveries,
-                 std::map<std::string, BuyerPreferences>& buyerPreferences,
-                 const std::function<bool(std::string&)>& saveChanges);
+bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors,
+                 ApplicationState& state, const std::function<bool(std::string&)>& saveChanges);
 
 // 外送員主選單迴圈（查看可接訂單、接單、更新配送狀態、查看歷史配送）
-void runDriverMenu(User& currentUser,
+bool runDriverMenu(std::istream& input, std::ostream& output,
+                   const User& currentUser,
                    const std::vector<Shop>& shops,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries);

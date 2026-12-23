@@ -1,16 +1,13 @@
-#include "storage.hpp"
+#include "storage/storage.hpp"
+#include "domain/id.hpp"
 #include "text.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <fstream>
-#include <iomanip>
-#include <limits>
 #include <map>
 #include <set>
-#include <sstream>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -122,6 +119,37 @@ bool parseInt(const std::string& str, int& out) {
     const char* last = str.data() + str.size();
     const auto [ptr, ec] = std::from_chars(str.data(), last, out);
     return ec == std::errc{} && ptr == last;
+}
+
+bool validOrderAmounts(const Order& order) {
+    return order.totalPrice >= 0 && std::ranges::all_of(order.items, [](const OrderItem& item) {
+        return item.quantity > 0 && item.unitPrice >= 0;
+    });
+}
+
+bool validDeliveryForOrder(const Order& order, const Delivery* delivery) {
+    if (delivery == nullptr) {
+        // Older files can keep closed orders without a delivery record.
+        return order.status == OrderStatus::Completed || order.status == OrderStatus::Cancelled;
+    }
+
+    const bool assigned = !delivery->driverId.empty();
+    switch (order.status) {
+        case OrderStatus::PendingSeller:
+        case OrderStatus::Preparing:
+        case OrderStatus::WaitingDriver:
+            return !assigned && delivery->deliveryStatus == DeliveryStatus::Assigned;
+        case OrderStatus::AcceptedByDriver:
+            return assigned && (delivery->deliveryStatus == DeliveryStatus::Assigned ||
+                                delivery->deliveryStatus == DeliveryStatus::PickedUp);
+        case OrderStatus::Delivering:
+            return assigned && delivery->deliveryStatus == DeliveryStatus::Delivering;
+        case OrderStatus::Completed:
+            return assigned && delivery->deliveryStatus == DeliveryStatus::Delivered;
+        case OrderStatus::Cancelled:
+            return delivery->deliveryStatus == DeliveryStatus::Cancelled;
+    }
+    return false;
 }
 
 bool parseBool(const std::string& str, bool& out) {
@@ -325,6 +353,10 @@ bool Storage::loadProducts(std::vector<Product>& outProducts, std::string& errMs
 bool Storage::saveProducts(const std::vector<Product>& products, std::string& errMsg) const {
     std::string content;
     for (const auto& p : products) {
+        if (p.price <= 0 || p.spicyLevel < 0) {
+            errMsg = "商品價格或辣度無效：" + p.productId;
+            return false;
+        }
         content += join({escape(p.productId), escape(p.shopId), escape(p.name), std::to_string(p.price),
                          p.isAvailable ? "1" : "0", escape(p.category), p.isVegetarian ? "1" : "0",
                          std::to_string(p.spicyLevel), escape(p.allergens)}, '|') + '\n';
@@ -336,13 +368,17 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
                          std::string& errMsg) const {
     std::vector<Order> orders;
     std::vector<Delivery> deliveries;
+    std::set<std::string> seenOrderIds;
     const bool ok = readLines(paths_.ordersFile, errMsg, [&](const std::vector<std::string>& f) {
         Order o;
-        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) || o.totalPrice < 0 ||
+        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) ||
             !tryParseOrderStatus(f[4], o.status)) {
             return false;
         }
         o.orderId = unescape(f[0]);
+        if (o.orderId.empty() || !seenOrderIds.insert(o.orderId).second) {
+            return false;
+        }
         o.buyerId = unescape(f[1]);
         o.shopId = unescape(f[2]);
         o.createdAt = unescape(f[5]);
@@ -350,8 +386,8 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
             for (const auto& encoded : split(f[9], ';')) {
                 const auto part = split(encoded, '^');
                 OrderItem item;
-                if (part.size() != 5 || !parseInt(part[2], item.quantity) || item.quantity < 1 ||
-                    !parseInt(part[3], item.unitPrice) || item.unitPrice < 0) {
+                if (part.size() != 5 || !parseInt(part[2], item.quantity) ||
+                    !parseInt(part[3], item.unitPrice)) {
                     return false;
                 }
                 item.productId = unescape(part[0]);
@@ -359,6 +395,9 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
                 item.note = unescape(part[4]);
                 o.items.push_back(std::move(item));
             }
+        }
+        if (!validOrderAmounts(o)) {
+            return false;
         }
         if (!f[6].empty()) {
             Delivery d;
@@ -368,8 +407,11 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
             d.deliveryId = unescape(f[6]);
             d.orderId = o.orderId;
             d.driverId = unescape(f[7]);
+            if (!validDeliveryForOrder(o, &d)) {
+                return false;
+            }
             deliveries.push_back(std::move(d));
-        } else if (!f[7].empty() || !f[8].empty()) {
+        } else if (!f[7].empty() || !f[8].empty() || !validDeliveryForOrder(o, nullptr)) {
             return false;
         }
         orders.push_back(std::move(o));
@@ -397,16 +439,26 @@ bool Storage::saveOrders(const std::vector<Order>& orders, const std::vector<Del
             errMsg = "訂單缺少 ID 或重複：" + o.orderId;
             return false;
         }
+        if (!validOrderAmounts(o)) {
+            errMsg = "訂單價格或數量無效：" + o.orderId;
+            return false;
+        }
         std::vector<std::string> items;
         for (const auto& i : o.items) {
             items.push_back(join({escape(i.productId), escape(i.productName), std::to_string(i.quantity),
                                   std::to_string(i.unitPrice), escape(i.note)}, '^'));
         }
         std::string deliveryId, driverId, deliveryStatus;
-        if (const auto it = byOrder.find(o.orderId); it != byOrder.end()) {
-            deliveryId = escape(it->second->deliveryId);
-            driverId = escape(it->second->driverId);
-            deliveryStatus = toString(it->second->deliveryStatus);
+        const auto it = byOrder.find(o.orderId);
+        const Delivery* delivery = it == byOrder.end() ? nullptr : it->second;
+        if (!validDeliveryForOrder(o, delivery)) {
+            errMsg = "訂單與配送狀態不符：" + o.orderId;
+            return false;
+        }
+        if (delivery != nullptr) {
+            deliveryId = escape(delivery->deliveryId);
+            driverId = escape(delivery->driverId);
+            deliveryStatus = toString(delivery->deliveryStatus);
             ++matched;
         }
         content += join({escape(o.orderId), escape(o.buyerId), escape(o.shopId), std::to_string(o.totalPrice),
@@ -421,29 +473,7 @@ bool Storage::saveOrders(const std::vector<Order>& orders, const std::vector<Del
 }
 
 std::string Storage::nextId(const std::string& prefix, const std::vector<std::string>& existingIds) {
-    long long maxNum = 0;
-    for (const auto& id : existingIds) {
-        if (!id.starts_with(prefix) || id.size() == prefix.size()) {
-            continue;
-        }
-        const char* first = id.data() + prefix.size();
-        const char* last = id.data() + id.size();
-        if (std::isdigit(static_cast<unsigned char>(*first)) == 0) {
-            continue;
-        }
-        long long value = 0;
-        const auto [ptr, ec] = std::from_chars(first, last, value);
-        // Only accept IDs whose suffix is entirely digits, e.g. "P0012".
-        if (ec == std::errc{} && ptr == last && value >= 0) {
-            maxNum = std::max(maxNum, value);
-        }
-    }
-
-    const long long nextNum =
-        (maxNum < std::numeric_limits<long long>::max()) ? (maxNum + 1) : maxNum;
-    std::ostringstream oss;
-    oss << prefix << std::setw(4) << std::setfill('0') << nextNum;
-    return oss.str();
+    return cpl::food::nextId(prefix, existingIds);
 }
 
 } // namespace cpl::food

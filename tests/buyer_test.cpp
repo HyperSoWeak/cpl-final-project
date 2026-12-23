@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include "buyer.hpp"
+#include "domain/buyer.hpp"
 
 #include <cmath>
 #include <limits>

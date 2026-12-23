@@ -1,4 +1,4 @@
-#include "catalog.hpp"
+#include "storage/catalog.hpp"
 
 #include "text.hpp"
 
@@ -174,7 +174,10 @@ void loadSeedCatalog(std::vector<Shop>& outShops,
             continue;
         }
         int spicy = 0;
-        parseInt(trim(cols[4]), spicy);
+        const std::string spicyText = trim(cols[4]);
+        if (!spicyText.empty() && (!parseInt(spicyText, spicy) || spicy < 0)) {
+            continue;
+        }
         const bool isVeg = (toLowerAscii(trim(cols[3])) == "yes");
 
         std::ostringstream pid;
