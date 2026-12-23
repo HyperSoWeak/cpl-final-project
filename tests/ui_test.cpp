@@ -184,6 +184,68 @@ TEST(BuyerMenuTest, RandomCommandPicksExistingShopProductWithQuantityOne) {
     EXPECT_EQ(orders.front().totalPrice, 180);
 }
 
+TEST(BuyerMenuTest, PreservesCartAcrossShopSwitchAndChecksOutAllShops) {
+    const User buyer{"U0001", "buyer", "1234", Role::Buyer};
+    BuyerPreferences preferences{};
+    std::vector<Shop> shops{
+        {"S0001", "U0002", "Bento Shop", "Addr 1", true},
+        {"S0002", "U0002", "Tea Shop", "Addr 2", true},
+    };
+    std::vector<Product> products{
+        {"P0001", "S0001", "Pork Bento", 130, true},
+        {"P0002", "S0002", "Black Tea", 45, true},
+    };
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    // Shop 1 -> add Pork Bento -> switch to Shop 2 (s 2) -> add Black Tea -> open shop selector (s -> 1) -> checkout (c) -> q
+    std::istringstream input("1\na 1 1\ns 2\na 1 2\ns\n1\nc\nq\n");
+    std::ostringstream output;
+
+    EXPECT_TRUE(runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries));
+
+    const auto screen = output.str();
+    EXPECT_NE(screen.find("已保留原購物車餐點"), std::string::npos);
+    EXPECT_NE(screen.find("已送出 2 筆訂單"), std::string::npos);
+    ASSERT_EQ(orders.size(), 2u);
+    EXPECT_EQ(orders[0].shopId, "S0001");
+    EXPECT_EQ(orders[0].totalPrice, 130);
+    EXPECT_EQ(orders[1].shopId, "S0002");
+    EXPECT_EQ(orders[1].totalPrice, 90);
+}
+
+TEST(BuyerMenuTest, PreservesExistingCartWhenUsingRandomCommand) {
+    const User buyer{"U0001", "buyer", "1234", Role::Buyer};
+    BuyerPreferences preferences{};
+    std::vector<Shop> shops{
+        {"S0001", "U0002", "Bento Shop", "Addr 1", true},
+        {"S0002", "U0002", "Ramen Shop", "Addr 2", true},
+    };
+    std::vector<Product> products{
+        {"P0001", "S0001", "Pork Bento", 130, true},
+        {"P0002", "S0002", "Tonkotsu Ramen", 200, true},
+    };
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    // Add Pork Bento at Shop 1 -> use g (may pick Shop 1 or Shop 2, either way Pork Bento must NOT disappear!) -> checkout -> q
+    std::istringstream input("1\na 1 1\ng\nc\nq\n");
+    std::ostringstream output;
+
+    EXPECT_TRUE(runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries));
+    ASSERT_GE(orders.size(), 1u);
+    int totalItems = 0;
+    bool hasPorkBento = false;
+    for (const auto& o : orders) {
+        for (const auto& it : o.items) {
+            totalItems += it.quantity;
+            if (it.productId == "P0001") {
+                hasPorkBento = true;
+            }
+        }
+    }
+    EXPECT_TRUE(hasPorkBento);
+    EXPECT_EQ(totalItems, 2);
+}
+
 TEST(SellerMenuTest, UsesTheSelectedShopAndVisibleOrderNumber) {
     User seller{"U0002", "seller", "1234", Role::Seller};
     std::vector<Shop> shops{

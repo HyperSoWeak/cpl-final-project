@@ -114,9 +114,10 @@ std::string buildOrderScreen(const User& currentUser,
                              const Shop& currentShop,
                              std::size_t shopPos,
                              std::size_t totalOpenShops,
+                             const std::vector<Shop>& allShops,
                              const std::vector<Product>& shopMenu,
                              const std::vector<IndexedDish>& shown,
-                             const Cart& cart,
+                             const std::map<std::string, Cart>& cartsByShop,
                              const std::string& status,
                              StatusKind statusKind,
                              const std::string& filter) {
@@ -184,18 +185,36 @@ std::string buildOrderScreen(const User& currentUser,
                           ansi::kMuted + " 搜過敏原/素/辣｜" + ansi::kText + "h" + ansi::kMuted + " 完整教學" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
 
-    // Right Panel (Cart — reuses cpl::food::Cart::totalPrice())
+    // Right Panel (Multi-Shop Cart — reuses cpl::food::Cart::totalPrice() per shop)
     long long itemCount = 0;
-    for (const auto& ci : cart.items) {
-        itemCount += ci.quantity;
+    std::size_t nonEmptyShopCount = 0;
+    for (const auto& [sid, shopCart] : cartsByShop) {
+        if (!shopCart.empty()) {
+            ++nonEmptyShopCount;
+            for (const auto& ci : shopCart.items) {
+                itemCount += ci.quantity;
+            }
+        }
+    }
+    const bool allCartsEmpty = (nonEmptyShopCount == 0);
+    const bool hasOtherShopCart = std::any_of(cartsByShop.begin(), cartsByShop.end(), [&](const auto& kv) {
+        return !kv.second.empty() && kv.first != currentShop.shopId;
+    });
+
+    std::map<std::string, std::string> shopNameById;
+    for (const auto& s : allShops) {
+        shopNameById[s.shopId] = s.name;
     }
 
     std::vector<std::string> right;
+    const std::string shopCountTag = (nonEmptyShopCount > 1)
+                                         ? ("・" + std::to_string(nonEmptyShopCount) + "店")
+                                         : "";
     const std::string cartTitle = std::string(ansi::kBadgeGreen) + ansi::kBold + " CART " + ansi::kReset +
-                                  ansi::kGreen + " 購物車 (" + std::to_string(itemCount) + ")" + ansi::kReset;
+                                  ansi::kGreen + " 購物車 (" + std::to_string(itemCount) + shopCountTag + ")" + ansi::kReset;
     right.push_back(boxTop(cartTitle, kRightW, ansi::kBorderCart));
 
-    if (cart.empty()) {
+    if (allCartsEmpty) {
         right.push_back(boxRow("", kRightW, ansi::kBorderCart));
         right.push_back(boxRow(std::string(ansi::kMuted) + "        目前購物車是空的" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
@@ -207,24 +226,49 @@ std::string buildOrderScreen(const User& currentUser,
             idToIndex[shopMenu[i].productId] = static_cast<int>(i + 1);
         }
 
-        for (const auto& ci : cart.items) {
-            const long long subLL = static_cast<long long>(ci.unitPrice) * static_cast<long long>(ci.quantity);
-            const int sub = static_cast<int>(std::min<long long>(subLL, std::numeric_limits<int>::max()));
-            const auto it = idToIndex.find(ci.productId);
-            const std::string idxTag = (it != idToIndex.end())
-                                           ? formatIndexBracket(it->second)
-                                           : "[--]";
-            std::ostringstream row;
-            row << ansi::kGreen << "▸ " << ansi::kReset
-                << ansi::kAccent << idxTag << ansi::kReset << " "
-                << ansi::kText << padRight(ci.productName, 15) << ansi::kReset << " "
-                << ansi::kMuted << "x" << padLeft(std::to_string(ci.quantity), 3) << ansi::kReset << " "
-                << ansi::kPrice << padLeft(formatMoney(sub), 8) << ansi::kReset;
-            right.push_back(boxRow(row.str(), kRightW, ansi::kBorderCart));
+        // Order shop groups with current shop first (if present), then other shops by shopId.
+        std::vector<std::string> orderedShopIds;
+        if (const auto curIt = cartsByShop.find(currentShop.shopId);
+            curIt != cartsByShop.end() && !curIt->second.empty()) {
+            orderedShopIds.push_back(currentShop.shopId);
+        }
+        for (const auto& [sid, shopCart] : cartsByShop) {
+            if (!shopCart.empty() && sid != currentShop.shopId) {
+                orderedShopIds.push_back(sid);
+            }
+        }
 
-            if (!ci.note.empty()) {
-                right.push_back(boxRow(std::string(ansi::kMuted) + "   ↳ " + ci.note + ansi::kReset,
-                                       kRightW, ansi::kBorderCart));
+        for (const auto& sid : orderedShopIds) {
+            const Cart& shopCart = cartsByShop.at(sid);
+            const bool isCurrent = (sid == currentShop.shopId);
+            if (hasOtherShopCart) {
+                const auto nit = shopNameById.find(sid);
+                const std::string sName = (nit != shopNameById.end()) ? nit->second : sid;
+                const std::string header = isCurrent
+                                               ? (std::string(ansi::kAccent) + ansi::kBold + "● " + sName + " (本店)" + ansi::kReset)
+                                               : (std::string(ansi::kPrice) + "○ " + sName + " (已保留)" + ansi::kReset);
+                right.push_back(boxRow(header, kRightW, ansi::kBorderCart));
+            }
+            for (const auto& ci : shopCart.items) {
+                const long long subLL = static_cast<long long>(ci.unitPrice) * static_cast<long long>(ci.quantity);
+                const int sub = static_cast<int>(std::min<long long>(subLL, std::numeric_limits<int>::max()));
+                std::string idxTag = "[他]";
+                if (isCurrent) {
+                    const auto it = idToIndex.find(ci.productId);
+                    idxTag = (it != idToIndex.end()) ? formatIndexBracket(it->second) : "[--]";
+                }
+                std::ostringstream row;
+                row << (isCurrent ? ansi::kGreen : ansi::kMuted) << "▸ " << ansi::kReset
+                    << (isCurrent ? ansi::kAccent : ansi::kMuted) << idxTag << ansi::kReset << " "
+                    << (isCurrent ? ansi::kText : ansi::kMuted) << padRight(ci.productName, 14) << ansi::kReset << " "
+                    << ansi::kMuted << "x" << padLeft(std::to_string(ci.quantity), 3) << ansi::kReset << " "
+                    << ansi::kPrice << padLeft(formatMoney(sub), 8) << ansi::kReset;
+                right.push_back(boxRow(row.str(), kRightW, ansi::kBorderCart));
+
+                if (!ci.note.empty()) {
+                    right.push_back(boxRow(std::string(ansi::kMuted) + "   ↳ " + ci.note + ansi::kReset,
+                                           kRightW, ansi::kBorderCart));
+                }
             }
         }
     }
@@ -242,21 +286,32 @@ std::string buildOrderScreen(const User& currentUser,
     }
     right.push_back(boxDivider(kRightW, ansi::kBorderCart));
     {
-        const int subtotal = cart.totalPrice();
-        const int deliveryFee = previewCartDeliveryFee(cart);
-        const bool freeUnlocked = (!cart.empty() && subtotal >= kFreeDeliveryThreshold);
+        long long subtotalLL = 0;
+        long long deliveryFeeLL = 0;
+        for (const auto& [sid, shopCart] : cartsByShop) {
+            if (shopCart.empty()) continue;
+            subtotalLL += static_cast<long long>(shopCart.totalPrice());
+            deliveryFeeLL += static_cast<long long>(previewCartDeliveryFee(shopCart));
+        }
+        const int subtotal = static_cast<int>(std::min<long long>(subtotalLL, std::numeric_limits<int>::max()));
+        const int deliveryFee = static_cast<int>(std::min<long long>(deliveryFeeLL, std::numeric_limits<int>::max()));
+        const bool freeUnlocked = (!allCartsEmpty && deliveryFee == 0);
         const int needed = std::max(0, kFreeDeliveryThreshold - subtotal);
-        const long long grandLL = static_cast<long long>(subtotal) + static_cast<long long>(deliveryFee);
+        const long long grandLL = subtotalLL + deliveryFeeLL;
         const int grandTotal = static_cast<int>(std::min<long long>(grandLL, std::numeric_limits<int>::max()));
         const int innerUsable = kRightW - 2;
 
-        if (cart.empty()) {
+        if (allCartsEmpty) {
             right.push_back(boxRow(std::string(ansi::kSnowIce) + "滿 " + formatMoney(kFreeDeliveryThreshold) +
                                    " 免運費（點餐即時計算）" + ansi::kReset,
                                    kRightW, ansi::kBorderCart));
         } else if (freeUnlocked) {
             right.push_back(boxRow(std::string(ansi::kGreen) + ansi::kBold + "✔ 已達免運門檻 (" +
                                    formatMoney(kFreeDeliveryThreshold) + ")！" + ansi::kReset,
+                                   kRightW, ansi::kBorderCart));
+        } else if (nonEmptyShopCount > 1) {
+            right.push_back(boxRow(std::string(ansi::kPrice) + "已保留 " + std::to_string(nonEmptyShopCount) +
+                                   " 家店家（各店滿 " + formatMoney(kFreeDeliveryThreshold) + " 免運）" + ansi::kReset,
                                    kRightW, ansi::kBorderCart));
         } else {
             right.push_back(boxRow(std::string(ansi::kPrice) + "再差 " + ansi::kBold + formatMoney(needed) +
@@ -313,7 +368,7 @@ bool runShopSelector(std::istream& input, std::ostream& output,
                      const std::vector<Product>& allProducts,
                      const BuyerPreferences& prefs,
                      std::size_t& currentIdx,
-                     Cart& cart,
+                     const std::map<std::string, Cart>& cartsByShop,
                      std::string& outStatus,
                      StatusKind& outKind,
                      bool initialPick = false) {
@@ -391,18 +446,15 @@ bool runShopSelector(std::istream& input, std::ostream& output,
             outKind = StatusKind::Info;
             return true;
         }
-        if (!cart.empty() && cart.shopId != openShops[targetIdx].shopId) {
-            clearCart(cart);
-            currentIdx = targetIdx;
-            outStatus = "已切換至「" + openShops[targetIdx].name + "」（已清空原店家購物車）";
-            outKind = StatusKind::Info;
-            return true;
-        }
+        const bool hasAnyCart = std::any_of(cartsByShop.begin(), cartsByShop.end(), [](const auto& kv) {
+            return !kv.second.empty();
+        });
         currentIdx = targetIdx;
         outStatus = initialPick
                         ? ("已進入「" + openShops[targetIdx].name + "」｜滿 " +
                            formatMoney(kFreeDeliveryThreshold) + " 免運費（輸入 a 1 1 加入餐點）")
-                        : ("已切換至「" + openShops[targetIdx].name + "」");
+                        : ("已切換至「" + openShops[targetIdx].name + "」" +
+                           (hasAnyCart ? "（已保留原購物車餐點）" : ""));
         outKind = StatusKind::Ok;
         return true;
     }
@@ -434,13 +486,13 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
 
     std::size_t currentShopIdx = 0;
     bool changed = false;
-    Cart cart;
+    std::map<std::string, Cart> cartsByShop;
     std::string filter;
     int sortMode = 0; // 0: default, 1: PriceAsc, 2: PriceDesc, 3: NameAsc
     std::string status;
     StatusKind statusKind = StatusKind::Ok;
 
-    if (!runShopSelector(input, output, openShops, products, prefs, currentShopIdx, cart, status, statusKind, true)) {
+    if (!runShopSelector(input, output, openShops, products, prefs, currentShopIdx, cartsByShop, status, statusKind, true)) {
         return false;
     }
 
@@ -477,7 +529,7 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
         {
             std::lock_guard<std::mutex> ioLock(consoleMutex());
             output << buildOrderScreen(currentUser, prefs, currentShop, currentShopIdx, openShops.size(),
-                                       shopMenu, shown, cart, status, statusKind, filter)
+                                       shops, shopMenu, shown, cartsByShop, status, statusKind, filter)
                    << std::flush;
         }
 
@@ -519,19 +571,20 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 }
                 const std::size_t nextIdx = static_cast<std::size_t>(target - 1);
                 if (nextIdx != currentShopIdx) {
-                    const bool cleared = !cart.empty() && cart.shopId != openShops[nextIdx].shopId;
-                    if (cleared) clearCart(cart);
+                    const bool hasAnyCart = std::any_of(cartsByShop.begin(), cartsByShop.end(), [](const auto& kv) {
+                        return !kv.second.empty();
+                    });
                     currentShopIdx = nextIdx;
                     filter.clear();
                     status = "已切換至「" + openShops[currentShopIdx].name + "」" +
-                             (cleared ? "（已清空原店家購物車）" : "");
+                             (hasAnyCart ? "（已保留原購物車餐點）" : "");
                 } else {
                     status = "目前已在「" + openShops[currentShopIdx].name + "」";
                     statusKind = StatusKind::Info;
                 }
             } else {
                 const std::size_t prevIdx = currentShopIdx;
-                runShopSelector(input, output, openShops, products, prefs, currentShopIdx, cart, status, statusKind, false);
+                runShopSelector(input, output, openShops, products, prefs, currentShopIdx, cartsByShop, status, statusKind, false);
                 if (currentShopIdx != prevIdx) {
                     filter.clear();
                 }
@@ -559,13 +612,15 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                                         [&](const Shop& s) { return s.shopId == pickedShop.shopId; });
                 if (pit != openShops.end()) {
                     const std::size_t nextIdx = static_cast<std::size_t>(std::distance(openShops.begin(), pit));
-                    const bool cleared = !cart.empty() && cart.shopId != pickedShop.shopId;
-                    if (cleared) clearCart(cart);
+                    const bool hadOtherShopCart = std::any_of(cartsByShop.begin(), cartsByShop.end(), [&](const auto& kv) {
+                        return !kv.second.empty() && kv.first != pickedShop.shopId;
+                    });
                     currentShopIdx = nextIdx;
                     filter.clear();
 
+                    Cart& pickedCart = cartsByShop[pickedShop.shopId];
                     int existingQty = 0;
-                    for (const auto& ci : cart.items) {
+                    for (const auto& ci : pickedCart.items) {
                         if (ci.productId == pickedProduct.productId && ci.note.empty()) {
                             existingQty = ci.quantity;
                             break;
@@ -575,13 +630,13 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                         status = "隨機抽選到「" + pickedShop.name + "」的「" + pickedProduct.name +
                                  "」，但單品數量已達上限 " + std::to_string(kMaxQty) + " 份";
                         statusKind = StatusKind::Error;
-                    } else if (!addToCart(cart, pickedProduct, 1, "", errMsg)) {
+                    } else if (!addToCart(pickedCart, pickedProduct, 1, "", errMsg)) {
                         status = errMsg;
                         statusKind = StatusKind::Error;
                     } else {
                         status = "隨機抽選到「" + pickedShop.name + "」的「" + pickedProduct.name +
                                  "」x1，已加入購物車！" +
-                                 (cleared ? "（已清空原店家購物車）" : "");
+                                 (hadOtherShopCart ? "（原購物車已保留）" : "");
                     }
                 }
             }
@@ -618,8 +673,9 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 continue;
             }
             const Product& p = shopMenu[static_cast<std::size_t>(idx - 1)];
+            Cart& shopCart = cartsByShop[currentShop.shopId];
             int existingQty = 0;
-            for (const auto& ci : cart.items) {
+            for (const auto& ci : shopCart.items) {
                 if (ci.productId == p.productId && ci.note == note) {
                     existingQty = ci.quantity;
                     break;
@@ -632,7 +688,7 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 continue;
             }
             std::string errMsg;
-            if (!addToCart(cart, p, qty, note, errMsg)) {
+            if (!addToCart(shopCart, p, qty, note, errMsg)) {
                 status = errMsg;
                 statusKind = StatusKind::Error;
                 continue;
@@ -661,13 +717,14 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 continue;
             }
             const Product& p = shopMenu[static_cast<std::size_t>(idx - 1)];
+            Cart& shopCart = cartsByShop[currentShop.shopId];
             std::string errMsg;
             const bool ok = note.empty()
-                                ? updateCartQuantity(cart, p.productId, qty, errMsg)
-                                : updateCartQuantity(cart, p.productId, note, qty, errMsg);
+                                ? updateCartQuantity(shopCart, p.productId, qty, errMsg)
+                                : updateCartQuantity(shopCart, p.productId, note, qty, errMsg);
             if (!ok) {
                 int matchCount = 0;
-                for (const auto& ci : cart.items) {
+                for (const auto& ci : shopCart.items) {
                     if (ci.productId == p.productId) ++matchCount;
                 }
                 status = errMsg;
@@ -677,6 +734,9 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 }
                 statusKind = StatusKind::Error;
                 continue;
+            }
+            if (shopCart.empty()) {
+                cartsByShop.erase(currentShop.shopId);
             }
             const std::string noteTag = note.empty() ? "" : ("（備註：" + note + "）");
             status = (qty == 0)
@@ -701,13 +761,14 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 continue;
             }
             const Product& p = shopMenu[static_cast<std::size_t>(idx - 1)];
+            Cart& shopCart = cartsByShop[currentShop.shopId];
             std::string errMsg;
             const bool ok = note.empty()
-                                ? removeFromCart(cart, p.productId, errMsg)
-                                : removeFromCart(cart, p.productId, note, errMsg);
+                                ? removeFromCart(shopCart, p.productId, errMsg)
+                                : removeFromCart(shopCart, p.productId, note, errMsg);
             if (!ok) {
                 int matchCount = 0;
-                for (const auto& ci : cart.items) {
+                for (const auto& ci : shopCart.items) {
                     if (ci.productId == p.productId) ++matchCount;
                 }
                 status = errMsg;
@@ -716,6 +777,9 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 }
                 statusKind = StatusKind::Error;
                 continue;
+            }
+            if (shopCart.empty()) {
+                cartsByShop.erase(currentShop.shopId);
             }
             const std::string noteTag = note.empty() ? "" : ("（備註：" + note + "）");
             status = "已從購物車移除「" + p.name + "」" + noteTag;
@@ -757,7 +821,10 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
-            Cart queryCart = cart;
+            Cart queryCart;
+            if (const auto cit = cartsByShop.find(currentShop.shopId); cit != cartsByShop.end()) {
+                queryCart = cit->second;
+            }
             if (queryCart.shopId.empty()) {
                 queryCart.shopId = currentShop.shopId;
             }
@@ -793,12 +860,21 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Info;
             }
         } else if (cmd == "x" || cmd == "clear") {
-            if (cart.empty()) {
+            std::size_t clearedShops = 0;
+            for (auto& [sid, shopCart] : cartsByShop) {
+                if (!shopCart.empty()) {
+                    clearCart(shopCart);
+                    ++clearedShops;
+                }
+            }
+            cartsByShop.clear();
+            if (clearedShops == 0) {
                 status = "購物車已經是空的";
                 statusKind = StatusKind::Info;
-            } else {
-                clearCart(cart);
+            } else if (clearedShops == 1) {
                 status = "已清空購物車";
+            } else {
+                status = "已清空全部 " + std::to_string(clearedShops) + " 家店家購物車";
             }
         } else if (cmd == "f") {
             std::string keyword;
@@ -827,23 +903,71 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 }
             }
         } else if (cmd == "c") {
-            Order createdOrder;
+            std::vector<std::string> checkoutShopIds;
+            for (const auto& [sid, shopCart] : cartsByShop) {
+                if (!shopCart.empty()) {
+                    checkoutShopIds.push_back(sid);
+                }
+            }
+            if (checkoutShopIds.empty()) {
+                status = "購物車是空的，無法結帳。";
+                statusKind = StatusKind::Error;
+                continue;
+            }
+            std::vector<Order> createdOrders;
             std::string errMsg;
-            if (!checkoutCart(currentUser.userId, cart, orders, deliveries, createdOrder, errMsg)) {
+            bool checkoutFailed = false;
+            for (const auto& sid : checkoutShopIds) {
+                Order createdOrder;
+                if (!checkoutCart(currentUser.userId, cartsByShop[sid], orders, deliveries, createdOrder, errMsg)) {
+                    checkoutFailed = true;
+                    break;
+                }
+                changed = true;
+                createdOrders.push_back(std::move(createdOrder));
+            }
+            for (auto it = cartsByShop.begin(); it != cartsByShop.end();) {
+                if (it->second.empty()) {
+                    it = cartsByShop.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            if (checkoutFailed && createdOrders.empty()) {
                 status = errMsg;
                 statusKind = StatusKind::Error;
                 continue;
             }
-            changed = true;
-            const int fee = (createdOrder.totalPrice >= kFreeDeliveryThreshold)
-                                ? 0
-                                : calculateDeliveryFee(createdOrder);
-            const long long grandLL = static_cast<long long>(createdOrder.totalPrice) + static_cast<long long>(fee);
-            const int grandTotal = static_cast<int>(std::min<long long>(grandLL, std::numeric_limits<int>::max()));
-            const std::string feeLabel = (fee == 0) ? "免運 ($0)" : formatMoney(fee);
-            status = "訂單 " + createdOrder.orderId + " 已送出！餐點 " + formatMoney(createdOrder.totalPrice) +
-                     " ＋ 外送費 " + feeLabel + " ＝ 總計 " + formatMoney(grandTotal) +
-                     "（按 q 回主選單 → 按 2 進賣家端接單）";
+            long long totalMealLL = 0;
+            long long totalFeeLL = 0;
+            std::string orderIdList;
+            for (std::size_t oi = 0; oi < createdOrders.size(); ++oi) {
+                const auto& co = createdOrders[oi];
+                if (oi > 0) orderIdList += "、";
+                orderIdList += co.orderId;
+                totalMealLL += static_cast<long long>(co.totalPrice);
+                const int fee = (co.totalPrice >= kFreeDeliveryThreshold)
+                                    ? 0
+                                    : calculateDeliveryFee(co);
+                totalFeeLL += static_cast<long long>(fee);
+            }
+            const int totalMeal = static_cast<int>(std::min<long long>(totalMealLL, std::numeric_limits<int>::max()));
+            const int totalFee = static_cast<int>(std::min<long long>(totalFeeLL, std::numeric_limits<int>::max()));
+            const int grandTotal = static_cast<int>(std::min<long long>(totalMealLL + totalFeeLL, std::numeric_limits<int>::max()));
+            const std::string feeLabel = (totalFee == 0) ? "免運 ($0)" : formatMoney(totalFee);
+            if (createdOrders.size() == 1) {
+                status = "訂單 " + orderIdList + " 已送出！餐點 " + formatMoney(totalMeal) +
+                         " ＋ 外送費 " + feeLabel + " ＝ 總計 " + formatMoney(grandTotal) +
+                         "（按 q 回主選單 → 按 2 進賣家端接單）";
+            } else {
+                status = "已送出 " + std::to_string(createdOrders.size()) + " 筆訂單（" + orderIdList +
+                         "）！餐點 " + formatMoney(totalMeal) + " ＋ 外送費 " + feeLabel +
+                         " ＝ 總計 " + formatMoney(grandTotal) + "（按 q 回主選單 → 按 2 進賣家端接單）";
+            }
+            if (checkoutFailed) {
+                status += "\n部分店家結帳失敗：" + errMsg;
+                statusKind = StatusKind::Error;
+            }
         } else {
             status = "未知指令：「" + cmd + "」，輸入 h 開啟使用教學";
             statusKind = StatusKind::Error;
