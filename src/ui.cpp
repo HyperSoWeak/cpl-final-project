@@ -1,12 +1,13 @@
 #include "ui.hpp"
 
-#include "buyer.hpp"
-#include "storage.hpp"
+#include "application.hpp"
+#include "id.hpp"
 #include "text.hpp"
 #include "ui_detail.hpp"
 
 #include <algorithm>
-#include <iostream>
+#include <istream>
+#include <ostream>
 #include <map>
 #include <sstream>
 #include <string>
@@ -223,25 +224,16 @@ std::string buildMainMenuScreen(const User& activeBuyer,
     return frame.str();
 }
 
-} // namespace
-
-// ============================================================================
-// Public Interface (include/ui.hpp)
-// ============================================================================
-
-std::string readLineTrimmed(const std::string& prompt) {
-    return ui::readLineTrimmed(std::cin, std::cout, prompt);
-}
-
-bool readIntInRange(const std::string& prompt, int minVal, int maxVal, int& outVal) {
+bool readIntInRange(std::istream& input, std::ostream& output,
+                    const std::string& prompt, int minVal, int maxVal, int& outVal) {
     if (minVal > maxVal) {
         return false;
     }
     constexpr int kMaxAttempts = 5;
     for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
-        std::cout << prompt << std::flush;
+        output << prompt << std::flush;
         std::string line;
-        if (!std::getline(std::cin, line)) {
+        if (!std::getline(input, line)) {
             return false;
         }
         const std::string raw = trim(stripCr(line));
@@ -254,16 +246,17 @@ bool readIntInRange(const std::string& prompt, int minVal, int maxVal, int& outV
             outVal = parsed;
             return true;
         }
-        std::cout << ansi::kRed << "✖ 請輸入 " << minVal << " 到 " << maxVal
+        output << ansi::kRed << "✖ 請輸入 " << minVal << " 到 " << maxVal
                   << " 之間的整數（或輸入 q 取消）\n" << ansi::kReset;
     }
     return false;
 }
 
-bool loginFlow(const std::vector<User>& users, User& outLoggedInUser) {
-    std::cout << renderBanner("帳號登入", "Login");
-    const std::string username = readLineTrimmed(std::string(ansi::kAccent) + "❯ 帳號: " + ansi::kReset);
-    const std::string password = readLineTrimmed(std::string(ansi::kAccent) + "❯ 密碼: " + ansi::kReset);
+bool loginFlow(std::istream& input, std::ostream& output,
+               const std::vector<User>& users, User& outLoggedInUser) {
+    output << renderBanner("帳號登入", "Login");
+    const std::string username = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 帳號: " + ansi::kReset);
+    const std::string password = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 密碼: " + ansi::kReset);
     for (const auto& u : users) {
         if (u.username == username && u.password == password) {
             outLoggedInUser = u;
@@ -273,9 +266,10 @@ bool loginFlow(const std::vector<User>& users, User& outLoggedInUser) {
     return false;
 }
 
-bool registerFlow(std::vector<User>& users, User& outNewUser) {
-    std::cout << renderBanner("註冊帳號", "Register");
-    const std::string username = readLineTrimmed(std::string(ansi::kAccent) + "❯ 新帳號: " + ansi::kReset);
+bool registerFlow(std::istream& input, std::ostream& output,
+                  std::vector<User>& users, User& outNewUser) {
+    output << renderBanner("註冊帳號", "Register");
+    const std::string username = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 新帳號: " + ansi::kReset);
     if (username.empty()) {
         return false;
     }
@@ -284,12 +278,12 @@ bool registerFlow(std::vector<User>& users, User& outNewUser) {
             return false;
         }
     }
-    const std::string password = readLineTrimmed(std::string(ansi::kAccent) + "❯ 密碼: " + ansi::kReset);
+    const std::string password = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 密碼: " + ansi::kReset);
     if (password.empty()) {
         return false;
     }
     int roleChoice = 1;
-    if (!readIntInRange("選擇角色 [1] 買家  [2] 賣家  [3] 外送員: ", 1, 3, roleChoice)) {
+    if (!readIntInRange(input, output, "選擇角色 [1] 買家  [2] 賣家  [3] 外送員: ", 1, 3, roleChoice)) {
         return false;
     }
     Role role = Role::Buyer;
@@ -301,18 +295,16 @@ bool registerFlow(std::vector<User>& users, User& outNewUser) {
     for (const auto& u : users) {
         ids.push_back(u.userId);
     }
-    outNewUser = User{Storage::nextId("U", ids), username, password, role};
+    outNewUser = User{nextId("U", ids), username, password, role};
     users.push_back(outNewUser);
     return true;
 }
 
-bool runMainMenu(std::vector<User>& users,
-                 std::vector<Shop>& shops,
-                 std::vector<Product>& products,
-                 std::vector<Order>& orders,
-                 std::vector<Delivery>& deliveries,
-                 std::map<std::string, BuyerPreferences>& buyerPreferences,
-                 const std::function<bool(std::string&)>& saveChanges) {
+} // namespace
+
+bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors,
+                 ApplicationState& state, const std::function<bool(std::string&)>& saveChanges) {
+    auto& [users, shops, products, orders, deliveries, buyerPreferences] = state;
     User activeBuyer{"U0001", "buyer", "1234", Role::Buyer};
     User activeSeller{"U0002", "seller", "1234", Role::Seller};
     User activeDriver{"U0003", "driver", "1234", Role::Driver};
@@ -324,18 +316,18 @@ bool runMainMenu(std::vector<User>& users,
     const auto openBuyerMenu = [&] {
         auto& prefs = buyerPreferences[activeBuyer.userId];
         prefs.buyerId = activeBuyer.userId;
-        runBuyerMenu(std::cin, std::cout, activeBuyer, prefs, shops, products, orders, deliveries);
+        return runBuyerMenu(input, output, activeBuyer, prefs, shops, products, orders, deliveries);
     };
 
     std::string status = "❄ 第一次使用？輸入 h 看完整教學！快速體驗：1 買家下單 → 2 賣家接單 → 3 外送員送達";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
-        std::cout << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
+        output << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
                   << std::flush;
 
         std::string line;
-        if (!std::getline(std::cin, line)) {
+        if (!std::getline(input, line)) {
             break;
         }
         const std::string cmd = toLowerAscii(trim(stripCr(line)));
@@ -346,10 +338,10 @@ bool runMainMenu(std::vector<User>& users,
         bool checkpoint = false;
         statusKind = StatusKind::Info;
         if (cmd == "q" || cmd == "quit") {
-            std::cout << ansi::kSnowIce << "❄ 感謝使用 NTU Food Delivery，祝你聖誕快樂 Merry Christmas! ❄\n" << ansi::kReset;
+            output << ansi::kSnowIce << "❄ 感謝使用 NTU Food Delivery，祝你聖誕快樂 Merry Christmas! ❄\n" << ansi::kReset;
             break;
         } else if (cmd == "h" || cmd == "help" || cmd == "?") {
-            runTutorialFlow(std::cin, std::cout, TutorialPage::Overview);
+            runTutorialFlow(input, output, TutorialPage::Overview);
             status = "已完成使用教學！按 1 買家點餐、2 賣家後台、3 外送員開始體驗";
             statusKind = StatusKind::Ok;
         } else if (cmd == "*" || cmd == "snow") {
@@ -364,20 +356,17 @@ bool runMainMenu(std::vector<User>& users,
             status = std::string("聖誕雪景已切換為「") + snowModeLabel(mode) + "」";
             statusKind = StatusKind::Ok;
         } else if (cmd == "1") {
-            openBuyerMenu();
-            status = "已從買家端返回主選單（資料已自動儲存）";
-            checkpoint = true;
+            checkpoint = openBuyerMenu();
+            status = "已從買家端返回主選單";
         } else if (cmd == "2") {
-            runSellerMenu(std::cin, std::cout, activeSeller, shops, products, orders, deliveries);
-            status = "已從賣家端返回主選單（資料已自動儲存）";
-            checkpoint = true;
+            checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries);
+            status = "已從賣家端返回主選單";
         } else if (cmd == "3") {
-            runDriverMenu(std::cin, std::cout, activeDriver, shops, orders, deliveries);
+            checkpoint = runDriverMenu(input, output, activeDriver, shops, orders, deliveries);
             status = "已返回主選單";
-            checkpoint = true;
         } else if (cmd == "4") {
             User loggedIn;
-            if (!loginFlow(users, loggedIn)) {
+            if (!loginFlow(input, output, users, loggedIn)) {
                 status = "帳號或密碼錯誤，請再試一次（預設帳號：buyer / seller，密碼：1234）";
                 statusKind = StatusKind::Error;
             } else {
@@ -385,19 +374,18 @@ bool runMainMenu(std::vector<User>& users,
                 statusKind = StatusKind::Ok;
                 if (loggedIn.role == Role::Buyer) {
                     activeBuyer = loggedIn;
-                    openBuyerMenu();
+                    checkpoint = openBuyerMenu();
                 } else if (loggedIn.role == Role::Seller) {
                     activeSeller = loggedIn;
-                    runSellerMenu(std::cin, std::cout, activeSeller, shops, products, orders, deliveries);
+                    checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries);
                 } else {
                     activeDriver = loggedIn;
-                    runDriverMenu(std::cin, std::cout, activeDriver, shops, orders, deliveries);
+                    checkpoint = runDriverMenu(input, output, activeDriver, shops, orders, deliveries);
                 }
-                checkpoint = true;
             }
         } else if (cmd == "5") {
             User created;
-            if (!registerFlow(users, created)) {
+            if (!registerFlow(input, output, users, created)) {
                 status = "註冊未完成（帳號不可為空或重複、密碼不可為空）";
                 statusKind = StatusKind::Error;
             } else {
@@ -414,8 +402,11 @@ bool runMainMenu(std::vector<User>& users,
         }
         std::string error;
         if (checkpoint && !saveChanges(error)) {
-            std::cerr << "儲存資料失敗：" << error << '\n';
+            errors << "儲存資料失敗：" << error << '\n';
             return false;
+        }
+        if (checkpoint) {
+            status += "（資料已自動儲存）";
         }
     }
     return true;

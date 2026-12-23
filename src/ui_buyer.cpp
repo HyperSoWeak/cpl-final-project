@@ -380,7 +380,7 @@ std::size_t runShopSelector(std::istream& input, std::ostream& output,
 }
 
 // Sub-view: Buyer Order History (live reflects Seller status updates + supports cancelBuyerOrder)
-void showOrderHistory(std::istream& input, std::ostream& output,
+bool showOrderHistory(std::istream& input, std::ostream& output,
                       const User& currentUser,
                       const std::vector<Shop>& shops,
                       std::vector<Order>& orders,
@@ -393,6 +393,7 @@ void showOrderHistory(std::istream& input, std::ostream& output,
     std::string msg = "輸入 c <序號> 可取消「待店家確認」的訂單，或按 Enter 返回點餐畫面。";
     StatusKind msgKind = StatusKind::Info;
 
+    bool changed = false;
     while (true) {
         std::vector<Order> myOrders = getOrdersByBuyer(orders, currentUser.userId);
         std::reverse(myOrders.begin(), myOrders.end()); // newest first
@@ -454,11 +455,11 @@ void showOrderHistory(std::istream& input, std::ostream& output,
         output << frame.str() << std::flush;
         std::string line;
         if (!std::getline(input, line)) {
-            return;
+            return changed;
         }
         line = trim(stripCr(line));
         if (line.empty() || line == "q" || line == "b") {
-            return;
+            return changed;
         }
         std::istringstream iss(line);
         std::string subCmd;
@@ -486,6 +487,7 @@ void showOrderHistory(std::istream& input, std::ostream& output,
             msg = errMsg;
             msgKind = StatusKind::Error;
         } else {
+            changed = true;
             msg = "已取消訂單 " + targetOrderId + "。";
             msgKind = StatusKind::Ok;
         }
@@ -498,7 +500,7 @@ void showOrderHistory(std::istream& input, std::ostream& output,
 
 } // namespace
 
-void runBuyerMenu(std::istream& input, std::ostream& output,
+bool runBuyerMenu(std::istream& input, std::ostream& output,
                   const User& currentUser,
                   BuyerPreferences& prefs,
                   std::vector<Shop>& shops,
@@ -513,10 +515,11 @@ void runBuyerMenu(std::istream& input, std::ostream& output,
                   << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset << std::flush;
         std::string dummy;
         std::getline(input, dummy);
-        return;
+        return false;
     }
 
     std::size_t currentShopIdx = 0;
+    bool changed = false;
     Cart cart;
     std::string filter;
     int sortMode = 0; // 0: default, 1: PriceAsc, 2: PriceDesc, 3: NameAsc
@@ -672,7 +675,9 @@ void runBuyerMenu(std::istream& input, std::ostream& output,
             status = std::string("菜單排序已切換為「") + modeNames[sortMode] + "」";
             statusKind = StatusKind::Info;
         } else if (cmd == "o" || cmd == "orders") {
-            showOrderHistory(input, output, currentUser, shops, orders, deliveries);
+            if (showOrderHistory(input, output, currentUser, shops, orders, deliveries)) {
+                changed = true;
+            }
             status = "已返回點餐畫面";
             statusKind = StatusKind::Info;
         } else if (cmd == "a") {
@@ -919,6 +924,7 @@ void runBuyerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "訂單 " + createdOrder.orderId + " 已送出！共 " +
                      formatMoney(createdOrder.totalPrice) + "（按 q 回主選單 → 按 2 進賣家端接單）";
         } else {
@@ -926,6 +932,7 @@ void runBuyerMenu(std::istream& input, std::ostream& output,
             statusKind = StatusKind::Error;
         }
     }
+    return changed;
 }
 
 } // namespace cpl::food

@@ -62,6 +62,15 @@ if(NOT app_error MATCHES "載入資料失敗.*orders.txt" OR NOT before STREQUAL
     message(FATAL_ERROR "Duplicate orders reached the TUI or were rewritten")
 endif()
 
+# A waiting order without a delivery would otherwise appear only on the main menu.
+file(WRITE "${orders_path}" "O0001|U0001|S0001|100|WaitingDriver|||||\n")
+file(SHA256 "${orders_path}" before)
+run_app("3\na 1\nq\nq\n" 1)
+file(SHA256 "${orders_path}" after)
+if(NOT app_error MATCHES "載入資料失敗.*orders.txt" OR NOT before STREQUAL after)
+    message(FATAL_ERROR "Invalid delivery data reached the TUI or was rewritten")
+endif()
+
 # Import files from the previous version without losing the seed metadata or saved prices.
 file(MAKE_DIRECTORY "${test_dir}/data/raw")
 file(WRITE "${test_dir}/data/raw/shops.csv"
@@ -73,8 +82,12 @@ file(WRITE "${orders_path}" "${orders}")
 file(WRITE "${test_dir}/data/shops.txt" "S0001|U0002|Test Shop|Test Address|1\n")
 file(WRITE "${test_dir}/data/products.txt" "P0001|S0001|Test Dish|150|1\n")
 run_app("1\ni 1\nq\nq\n" 0)
+if(NOT app_output MATCHES "soy")
+    message(FATAL_ERROR "Legacy catalog metadata was not restored in memory")
+endif()
+run_app("5\nnewbuyer\n1234\n1\nq\n" 0)
 file(READ "${test_dir}/data/products.txt" migrated)
-if(NOT app_output MATCHES "soy" OR NOT migrated MATCHES "Test Dish[|]150.*soy")
+if(NOT migrated MATCHES "Test Dish[|]150.*soy")
     message(FATAL_ERROR "Legacy catalog migration lost its price or seed metadata")
 endif()
 

@@ -1,3 +1,4 @@
+#include "application.hpp"
 #include "ui.hpp"
 #include "ui_detail.hpp"
 
@@ -10,6 +11,59 @@
 
 namespace cpl::food {
 namespace {
+
+TEST(MainMenuTest, OnlyCheckpointsSuccessfulPersistentChanges) {
+    ApplicationState state;
+    state.users.push_back({"U0001", "buyer", "1234", Role::Buyer});
+    state.shops.push_back({"S0001", "U0002", "Demo Shop", "", true});
+    std::istringstream input("4\nbuyer\nwrong\n1\nq\n3\nq\n5\nbuyer\n5\nnewbuyer\n1234\n1\nq\n");
+    std::ostringstream output;
+    std::ostringstream errors;
+    int saves = 0;
+    const auto save = [&](std::string&) {
+        ++saves;
+        return true;
+    };
+
+    EXPECT_TRUE(runMainMenu(input, output, errors, state, save));
+    EXPECT_TRUE(errors.str().empty());
+    EXPECT_EQ(saves, 1);
+    ASSERT_EQ(state.users.size(), 2u);
+    EXPECT_EQ(state.users.back().username, "newbuyer");
+}
+
+TEST(MainMenuTest, PropagatesSaveFailureAfterCheckout) {
+    ApplicationState state;
+    state.shops.push_back({"S0001", "U0002", "Demo Shop", "", true});
+    state.products.push_back({"P0001", "S0001", "Dish", 100, true});
+    std::istringstream input("1\na 1\nc\nq\nq\n");
+    std::ostringstream output;
+    std::ostringstream errors;
+    const auto save = [](std::string& error) {
+        error = "orders.txt";
+        return false;
+    };
+
+    EXPECT_FALSE(runMainMenu(input, output, errors, state, save));
+    ASSERT_EQ(state.orders.size(), 1u);
+    EXPECT_NE(errors.str().find("儲存資料失敗：orders.txt"), std::string::npos);
+    EXPECT_EQ(output.str().find("資料已自動儲存"), std::string::npos);
+}
+
+TEST(BuyerMenuTest, CancelsOrderAndDeliveryFromHistory) {
+    const User buyer{"U0001", "buyer", "1234", Role::Buyer};
+    BuyerPreferences preferences{};
+    std::vector<Shop> shops{{"S0001", "U0002", "Demo Shop", "", true}};
+    std::vector<Product> products;
+    std::vector<Order> orders{{"O0001", buyer.userId, "S0001", 100, OrderStatus::PendingSeller, "", {}}};
+    std::vector<Delivery> deliveries{{"D0001", "O0001", "", DeliveryStatus::Assigned}};
+    std::istringstream input("o\nc 1\nq\nq\n");
+    std::ostringstream output;
+
+    EXPECT_TRUE(runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries));
+    EXPECT_EQ(orders.front().status, OrderStatus::Cancelled);
+    EXPECT_EQ(deliveries.front().deliveryStatus, DeliveryStatus::Cancelled);
+}
 
 TEST(BuyerMenuTest, AddsTheDisplayedItemAfterSortingAndFiltering) {
     const User buyer{"U0001", "buyer", "1234", Role::Buyer};

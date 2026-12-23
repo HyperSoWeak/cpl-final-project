@@ -206,13 +206,14 @@ std::string buildDriverScreen(const User& currentUser,
 
 } // namespace
 
-void runDriverMenu(std::istream& input, std::ostream& output,
+bool runDriverMenu(std::istream& input, std::ostream& output,
                    const User& currentUser,
                    const std::vector<Shop>& shops,
                    std::vector<Order>& orders,
                    std::vector<Delivery>& deliveries) {
     DriverOrderSort sortOrder = DriverOrderSort::OldestFirst;
     bool activeOnly = true;
+    bool changed = false;
     std::string status = "接單後連輸三次 n 1 即可完成（取餐 → 配送 → 送達）｜輸入 h 看完整教學";
     StatusKind statusKind = StatusKind::Ok;
 
@@ -308,6 +309,7 @@ void runDriverMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已接單 " + orderId + "！預估外送費 " +
                      formatMoney(calculateDeliveryFee(*mutOrder)) + "（請前往店家取餐）";
         } else if (cmd == "p" || cmd == "g" || cmd == "s" || cmd == "d" || cmd == "n" || cmd == "x" || cmd == "i") {
@@ -357,6 +359,7 @@ void runDriverMenu(std::istream& input, std::ostream& output,
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
+                    changed = true;
                     status = "已釋出訂單 " + orderId + "，已退回待接外送池";
                     statusKind = StatusKind::Info;
                 }
@@ -387,7 +390,10 @@ void runDriverMenu(std::istream& input, std::ostream& output,
             if (!updateDeliveryProgress(currentUser.userId, targetStatus, *mutOrder, *mutDelivery, errMsg)) {
                 status = errMsg;
                 statusKind = StatusKind::Error;
-            } else if (targetStatus == DeliveryStatus::PickedUp) {
+                continue;
+            }
+            changed = true;
+            if (targetStatus == DeliveryStatus::PickedUp) {
                 status = "訂單 " + orderId + " 已取餐！輸入 g 或 n 開始配送";
             } else if (targetStatus == DeliveryStatus::Delivering) {
                 status = "訂單 " + orderId + " 配送中！送達後輸入 d 或 n 完成任務";
@@ -400,6 +406,7 @@ void runDriverMenu(std::istream& input, std::ostream& output,
             statusKind = StatusKind::Error;
         }
     }
+    return changed;
 }
 
 } // namespace cpl::food

@@ -1,7 +1,7 @@
 #include "ui.hpp"
 
 #include "seller.hpp"
-#include "storage.hpp"
+#include "id.hpp"
 #include "text.hpp"
 #include "ui_detail.hpp"
 
@@ -284,14 +284,14 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
     for (const auto& s : shops) {
         ids.push_back(s.shopId);
     }
-    const std::string shopId = Storage::nextId("S", ids);
+    const std::string shopId = nextId("S", ids);
     shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category});
     return true;
 }
 
 } // namespace
 
-void runSellerMenu(std::istream& input, std::ostream& output,
+bool runSellerMenu(std::istream& input, std::ostream& output,
                    User& currentUser,
                    std::vector<Shop>& shops,
                    std::vector<Product>& products,
@@ -307,11 +307,13 @@ void runSellerMenu(std::istream& input, std::ostream& output,
         return owned;
     };
 
+    bool changed = false;
     std::vector<Shop*> ownedShops = collectOwned();
     if (ownedShops.empty()) {
         if (!createShopForSeller(input, output, currentUser, shops)) {
-            return;
+            return false;
         }
+        changed = true;
         ownedShops = collectOwned();
     }
 
@@ -385,6 +387,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
             statusKind = StatusKind::Info;
         } else if (cmd == "t") {
             toggleShopOpen(shop, !shop.isOpen);
+            changed = true;
             status = shop.isOpen
                          ? ("已將「" + shop.name + "」切換為營業中（買家可瀏覽下單）")
                          : ("已將「" + shop.name + "」暫停營業（已對買家隱藏）");
@@ -426,6 +429,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已新增商品「" + created.name + "」" + formatMoney(created.price) +
                      "（" + created.productId + "）";
         } else if (cmd == "e") {
@@ -461,6 +465,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已更新商品「" + finalName + "」" + formatMoney(finalPrice);
         } else if (cmd == "m") {
             std::string idToken;
@@ -520,6 +525,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已更新「" + targetName + "」屬性（分類：" + (finalCat.empty() ? "未設定" : finalCat) +
                      "｜" + (finalVeg ? "素" : "葷/未標") + "｜辣度 " + std::to_string(finalSpicy) +
                      "｜過敏原：" + (finalAllergens.empty() ? "無" : finalAllergens) + "）";
@@ -542,6 +548,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已將「" + target.name + "」設為" + (nextAvail ? "上架供應中" : "已下架");
         } else if (cmd == "x" || cmd == "del") {
             std::string idToken;
@@ -563,6 +570,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已永久刪除商品「" + targetName + "」（" + targetId + "）";
         } else if (cmd == "w") {
             const std::string newNameInput = readLineTrimmed(input, output,
@@ -577,6 +585,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已更新店家資訊：「" + shop.name + "」" +
                      (shop.address.empty() ? "" : ("｜" + shop.address));
         } else if (cmd == "p" || cmd == "price") {
@@ -596,6 +605,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            changed = true;
             status = "已將本店 " + std::to_string(updatedCount) + " 項商品價格調整 " +
                      (delta >= 0 ? ("+" + std::to_string(delta)) : std::to_string(delta)) + "%";
         } else if (cmd == "k" || cmd == "stats") {
@@ -663,6 +673,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
+                    changed = true;
                     status = "已接單 " + orderId + "，狀態更新為「備餐中」";
                 }
             } else if (cmd == "n") {
@@ -674,6 +685,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
+                    changed = true;
                     status = "已拒絕訂單 " + orderId + "（訂單與外送狀態皆已取消）";
                     statusKind = StatusKind::Info;
                 }
@@ -682,6 +694,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
+                    changed = true;
                     status = "訂單 " + orderId + " 備餐完成！狀態更新為「等待外送員」";
                 }
             }
@@ -690,6 +703,7 @@ void runSellerMenu(std::istream& input, std::ostream& output,
             statusKind = StatusKind::Error;
         }
     }
+    return changed;
 }
 
 } // namespace cpl::food

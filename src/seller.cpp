@@ -1,6 +1,6 @@
 #include "seller.hpp"
 
-#include "storage.hpp"
+#include "id.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -76,7 +76,7 @@ bool addProduct(std::vector<Product>& products,
         ids.push_back(product.productId);
     }
 
-    created = Product{Storage::nextId("P", ids), shopId, name, price, true};
+    created = Product{nextId("P", ids), shopId, name, price, true};
     products.push_back(created);
     return true;
 }
