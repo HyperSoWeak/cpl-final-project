@@ -61,14 +61,21 @@ bool loadApplication(const Storage& storage, const StoragePaths& paths,
     loadSeedCatalog(seedShopList, seedProductList, executablePath);
     state.defaultShopIds.clear();
     state.defaultShopIds.reserve(seedShopList.size());
-    for (const auto& seedShop : seedShopList) {
-        if (seedShops) {
+    if (seedShops) {
+        for (const auto& seedShop : seedShopList) {
             state.defaultShopIds.push_back(seedShop.shopId);
-            continue;
         }
-        const auto loaded = std::ranges::find(state.shops, seedShop.shopId, &Shop::shopId);
-        if (loaded != state.shops.end() && matchesSeedShopName(loaded->name, seedShop.name)) {
-            state.defaultShopIds.push_back(seedShop.shopId);
+    } else {
+        for (const auto& loaded : state.shops) {
+            if (loaded.sellerId != "U0002") {
+                continue;
+            }
+            const bool matchedSeed = std::ranges::any_of(seedShopList, [&](const Shop& seedShop) {
+                return matchesSeedShopName(loaded.name, seedShop.name);
+            });
+            if (matchedSeed) {
+                state.defaultShopIds.push_back(loaded.shopId);
+            }
         }
     }
 

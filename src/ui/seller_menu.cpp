@@ -51,10 +51,13 @@ const char* pickRandomCookingPhrase(std::mt19937& rng) {
 bool isDefaultShop(const Shop& shop,
                    const User& currentUser,
                    const std::set<std::string>& defaultShopIdSet) {
-    if (!defaultShopIdSet.empty()) {
-        return shop.sellerId == "U0002" && defaultShopIdSet.contains(shop.shopId);
+    if (shop.sellerId != "U0002") {
+        return false;
     }
-    return currentUser.userId != "U0002" && shop.sellerId == "U0002";
+    if (currentUser.userId != "U0002") {
+        return true;
+    }
+    return defaultShopIdSet.contains(shop.shopId);
 }
 
 std::vector<Shop*> collectShopsByScope(std::vector<Shop>& shops,

@@ -437,6 +437,31 @@ TEST(SellerMenuTest, NewOwnShopAvoidsReservedDefaultShopIds) {
     EXPECT_EQ(shops[0].name, "Brand New Shop");
 }
 
+TEST(SellerMenuTest, CustomSellerAlwaysSeesAllSystemDefaultShopOrders) {
+    User customSeller{"U0004", "leonardo", "pass", Role::Buyer};
+    std::vector<Shop> shops{
+        {"S0001", "U0002", "Seed One", "", true},
+        {"S0005", "U0002", "Legacy Seed Five", "", true},
+    };
+    std::vector<Product> products;
+    std::vector<Order> orders{
+        {"O0007", customSeller.userId, "S0005", 460, OrderStatus::PendingSeller, "2026-12-23 21:42", {}},
+    };
+    std::vector<Delivery> deliveries{
+        {"D0007", "O0007", "", DeliveryStatus::Assigned},
+    };
+    // Even if defaultShopIds only contains S0001 (e.g. reordered seed catalog),
+    // U0004 must still see S0005 (owned by U0002) under DefaultShops and accept O0007.
+    const std::vector<std::string> defaultShopIds{"S0001"};
+
+    std::istringstream input("2\ny 1\nq\n");
+    std::ostringstream output;
+
+    EXPECT_TRUE(runSellerMenu(input, output, customSeller, shops, products, orders, deliveries, defaultShopIds));
+    EXPECT_EQ(orders[0].status, OrderStatus::WaitingDriver);
+    EXPECT_NE(output.str().find("O0007"), std::string::npos);
+}
+
 TEST(DriverMenuTest, ShowsHelpAndCompletesDeliveryThroughCommands) {
     const User driver{"U0003", "driver", "1234", Role::Driver};
     const std::vector<Shop> shops{{"S0001", "U0002", "Demo Shop", "Test Address", true}};
