@@ -1,6 +1,6 @@
-#include "seller.hpp"
+#include "domain/seller.hpp"
 
-#include "id.hpp"
+#include "domain/id.hpp"
 
 #include <algorithm>
 #include <cctype>

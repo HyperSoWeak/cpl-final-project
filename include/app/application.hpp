@@ -1,6 +1,6 @@
 #pragma once
 
-#include "buyer.hpp"
+#include "domain/buyer.hpp"
 
 #include <filesystem>
 #include <iosfwd>

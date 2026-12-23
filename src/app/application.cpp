@@ -1,8 +1,8 @@
-#include "application.hpp"
+#include "app/application.hpp"
 
-#include "catalog.hpp"
-#include "storage.hpp"
-#include "ui.hpp"
+#include "storage/catalog.hpp"
+#include "storage/storage.hpp"
+#include "ui/menu.hpp"
 
 #include <algorithm>
 #include <filesystem>

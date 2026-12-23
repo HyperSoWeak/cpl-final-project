@@ -98,9 +98,14 @@ git switch examples     # 看完切回來：git switch main
 ## 目錄結構
 ```text
 .
-├── include/          # 標頭檔（.hpp）
-├── src/              # 主程式與核心邏輯（.cpp）
-├── tests/            # GoogleTest 單元測試
+├── include/          # 標頭檔，依 app、domain、storage、ui 分組
+├── src/
+│   ├── main.cpp      # 程式入口
+│   ├── app/          # 應用程式狀態與載入、存檔流程
+│   ├── domain/       # 買家、賣家、外送員的業務規則
+│   ├── storage/      # 種子菜單與存檔讀寫
+│   └── ui/           # 角色選單、教學與終端渲染
+├── tests/            # GoogleTest 單元測試與端到端測試
 ├── docs/             # 評分規則與設計文件
 ├── AGENTS.md         # 合規紅線與建置指令（agent 會自動讀取）
 ├── CLAUDE.md         # 指向 AGENTS.md

@@ -1,8 +1,8 @@
-#include "ui.hpp"
+#include "ui/menu.hpp"
 
-#include "buyer.hpp"
+#include "domain/buyer.hpp"
 #include "text.hpp"
-#include "ui_detail.hpp"
+#include "ui/detail.hpp"
 
 #include <algorithm>
 #include <limits>

@@ -2,10 +2,10 @@
 
 #include <algorithm>
 
-#include "buyer.hpp"
-#include "driver.hpp"
-#include "seller.hpp"
-#include "storage.hpp"
+#include "domain/buyer.hpp"
+#include "domain/driver.hpp"
+#include "domain/seller.hpp"
+#include "storage/storage.hpp"
 
 #include <filesystem>
 #include <string>

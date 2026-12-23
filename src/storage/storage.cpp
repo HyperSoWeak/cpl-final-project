@@ -1,5 +1,5 @@
-#include "storage.hpp"
-#include "id.hpp"
+#include "storage/storage.hpp"
+#include "domain/id.hpp"
 #include "text.hpp"
 
 #include <algorithm>

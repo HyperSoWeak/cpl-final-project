@@ -101,7 +101,7 @@ struct Delivery {
     DeliveryStatus deliveryStatus = DeliveryStatus::Assigned;
 };
 
-// Enum 與字串轉換輔助函式（實作統一放在 src/storage.cpp 或 src/common.cpp）
+// Enum 與字串轉換輔助函式（實作統一放在 src/storage/storage.cpp 或 src/common.cpp）
 // 用途：存檔時轉成固定英文字串寫入 txt；讀檔時解析回 enum（解析失敗回傳 false）
 std::string toString(Role role);
 bool tryParseRole(const std::string& str, Role& outRole);

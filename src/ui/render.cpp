@@ -1,4 +1,4 @@
-#include "ui_detail.hpp"
+#include "ui/detail.hpp"
 
 #include <algorithm>
 #include <cstdint>

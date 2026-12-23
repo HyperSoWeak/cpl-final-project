@@ -1,6 +1,6 @@
-#include "application.hpp"
-#include "ui.hpp"
-#include "ui_detail.hpp"
+#include "app/application.hpp"
+#include "ui/menu.hpp"
+#include "ui/detail.hpp"
 
 #include <gtest/gtest.h>
 

@@ -1,9 +1,9 @@
-#include "ui.hpp"
+#include "ui/menu.hpp"
 
-#include "application.hpp"
-#include "id.hpp"
+#include "app/application.hpp"
+#include "domain/id.hpp"
 #include "text.hpp"
-#include "ui_detail.hpp"
+#include "ui/detail.hpp"
 
 #include <algorithm>
 #include <istream>

@@ -1,8 +1,8 @@
-#include "ui.hpp"
+#include "ui/menu.hpp"
 
-#include "driver.hpp"
+#include "domain/driver.hpp"
 #include "text.hpp"
-#include "ui_detail.hpp"
+#include "ui/detail.hpp"
 
 #include <algorithm>
 #include <limits>
