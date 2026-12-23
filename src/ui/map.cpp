@@ -173,11 +173,12 @@ public:
     // `footer` ends with the row that takes the input.
     void show(const MapWindow& window, const std::vector<std::string>& panel, const std::vector<std::string>& footer) {
         std::vector<std::string> rows = window.lines();
-        for (std::size_t i = 0; i < rows.size(); ++i) {
+        const std::size_t panelLimit = rows.empty() ? 0 : rows.size() - 1;
+        for (std::size_t i = 0; i < panelLimit; ++i) {
             rows[i] += "  " + (i < panel.size() ? truncateToWidth(panel[i], kPanelW - 3) : "");
         }
-        if (panel.size() < rows.size()) {
-            rows.back() += std::string(ansi::kMuted) + "地圖 © OpenStreetMap" + ansi::kReset; // required by its licence
+        if (!rows.empty()) {
+            rows.back() += "  " + std::string(ansi::kMuted) + "地圖 © OpenStreetMap" + ansi::kReset; // required by its licence
         }
         rows.insert(rows.end(), footer.begin(), footer.end());
 
@@ -360,6 +361,7 @@ std::string browseShopMap(std::istream& input, std::ostream& output, const std::
     int left = 0;
     int top = 0;
     std::size_t zone = 0;
+    std::string currentError = error;
     const auto goToZone = [&] {
         const auto [col, row] = closeUp().cellOf(kZones[zone].center);
         left = col - windowSize().cols / 2;
@@ -399,15 +401,16 @@ std::string browseShopMap(std::istream& input, std::ostream& output, const std::
             panel.push_back(zoneTitle("還沒標位置", {70, 82, 98}));
             panel.insert(panel.end(), unplaced.begin(), unplaced.end());
         }
-        if (panel.size() > static_cast<std::size_t>(window.rows())) {
-            panel.resize(static_cast<std::size_t>(window.rows()));
+        const std::size_t maxPanelRows = window.rows() > 1 ? static_cast<std::size_t>(window.rows() - 1) : 0;
+        if (maxPanelRows > 0 && panel.size() > maxPanelRows) {
+            panel.resize(maxPanelRows);
             panel.back() = std::string(ansi::kMuted) + "還有更多，按 l 看清單" + ansi::kReset;
         }
         const std::string keys = keycap("1-" + std::to_string(shops.size()), "選店家") +
                                  (zoomed ? keycap("wasd", "移動") + keycap("n", "下一區") + keycap("z", "看全圖")
                                          : keycap("z", "放大")) +
                                  keycap("+ -", "地圖大小") + keycap("l", "清單") + keycap("Enter", "返回");
-        MapScreen(output).show(window, panel, footerRows(title, error, keys));
+        MapScreen(output).show(window, panel, footerRows(title, currentError, keys));
 
         std::string line;
         if (!readLine(input, line)) {
@@ -415,9 +418,11 @@ std::string browseShopMap(std::istream& input, std::ostream& output, const std::
         }
         const std::string cmd = toLowerAscii(line);
         if (resizeCommand(cmd)) {
+            currentError.clear();
             continue;
         }
         if (cmd == "z") {
+            currentError.clear();
             zoomed = !zoomed;
             if (zoomed) {
                 goToZone();
@@ -425,9 +430,11 @@ std::string browseShopMap(std::istream& input, std::ostream& output, const std::
                 left = top = 0;
             }
         } else if (zoomed && cmd == "n") {
+            currentError.clear();
             zone = (zone + 1) % kZones.size();
             goToZone();
         } else if (zoomed && !cmd.empty() && cmd.find_first_not_of("wasd") == std::string::npos) {
+            currentError.clear();
             for (const char c : cmd) {
                 left += c == 'd' ? cols / 4 : c == 'a' ? -cols / 4 : 0;
                 top += c == 's' ? rows / 3 : c == 'w' ? -rows / 3 : 0;
@@ -440,7 +447,17 @@ std::string browseShopMap(std::istream& input, std::ostream& output, const std::
 
 bool chooseDestination(std::istream& input, std::ostream& output, const Shop& shop,
                        const MapSpot& last, MapSpot& chosen) {
+    return chooseDestination(input, output, std::vector<Shop>{shop}, last, chosen);
+}
+
+bool chooseDestination(std::istream& input, std::ostream& output, const std::vector<Shop>& shops,
+                       const MapSpot& last, MapSpot& chosen) {
     std::string error;
+    const std::string promptTitle =
+        (shops.size() == 1)
+            ? (shops.front().name + " 的餐點要送到哪裡？")
+            : (shops.empty() ? "餐點要送到哪裡？"
+                             : ("這 " + std::to_string(shops.size()) + " 家店的餐點要送到哪裡？"));
     while (true) {
         const auto [cols, rows] = windowSize();
         MapWindow window(overview(), cols, rows, 0, 0);
@@ -455,14 +472,16 @@ bool chooseDestination(std::istream& input, std::ostream& output, const Shop& sh
             panel.insert(panel.end(), {"", std::string(ansi::kMuted) + "上次送到" + ansi::kReset,
                                        std::string(ansi::kPrice) + last.name + ansi::kReset});
         }
-        if (isOnMap(shop.lat, shop.lng)) {
-            window.pin({shop.lat, shop.lng}, decodeUtf8(" " + shop.name + " "), zoneOf({shop.lat, shop.lng}).color);
+        for (const auto& shop : shops) {
+            if (isOnMap(shop.lat, shop.lng)) {
+                window.pin({shop.lat, shop.lng}, decodeUtf8(" " + shop.name + " "), zoneOf({shop.lat, shop.lng}).color);
+            }
         }
         drawLabels(window, false);
         const std::string keys = keycap("1-" + std::to_string(kPlaces.size()), "選地點") + keycap("m", "在地圖上選") +
                                  (last.name.empty() ? "" : keycap("Enter", "同上次")) + keycap("+ -", "地圖大小") +
                                  keycap("b", "先不結帳");
-        MapScreen(output).show(window, panel, footerRows(shop.name + " 的餐點要送到哪裡？", error, keys));
+        MapScreen(output).show(window, panel, footerRows(promptTitle, error, keys));
 
         std::string line;
         if (!readLine(input, line)) {

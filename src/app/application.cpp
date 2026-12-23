@@ -15,6 +15,12 @@
 namespace cpl::food {
 namespace {
 
+bool matchesSeedShopName(const std::string& loadedName, const std::string& seedName) {
+    return loadedName == seedName ||
+           loadedName.starts_with(seedName + " ") ||
+           loadedName.starts_with(seedName + "-");
+}
+
 bool loadApplication(const Storage& storage, const StoragePaths& paths,
                      const std::filesystem::path& executablePath,
                      ApplicationState& state, std::string& error) {
@@ -56,13 +62,25 @@ bool loadApplication(const Storage& storage, const StoragePaths& paths,
     state.defaultShopIds.clear();
     state.defaultShopIds.reserve(seedShopList.size());
     for (const auto& seedShop : seedShopList) {
-        state.defaultShopIds.push_back(seedShop.shopId);
+        if (seedShops) {
+            state.defaultShopIds.push_back(seedShop.shopId);
+            continue;
+        }
+        const auto loaded = std::ranges::find(state.shops, seedShop.shopId, &Shop::shopId);
+        if (loaded != state.shops.end() && matchesSeedShopName(loaded->name, seedShop.name)) {
+            state.defaultShopIds.push_back(seedShop.shopId);
+        }
     }
 
     // Saves from before the map have no coordinates.
     for (auto& shop : state.shops) {
-        const auto seed = std::ranges::find(seedShopList, shop.name, &Shop::name);
-        if (shop.lat == 0 && shop.lng == 0 && seed != seedShopList.end()) {
+        if (shop.lat != 0 || shop.lng != 0) {
+            continue;
+        }
+        const auto seed = std::ranges::find_if(seedShopList, [&](const Shop& s) {
+            return matchesSeedShopName(shop.name, s.name);
+        });
+        if (seed != seedShopList.end()) {
             shop.lat = seed->lat;
             shop.lng = seed->lng;
         }

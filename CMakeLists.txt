@@ -18,8 +18,11 @@ file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src
 set(LIB_SOURCES ${APP_SOURCES})
 list(REMOVE_ITEM LIB_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 
+find_package(Threads REQUIRED)
+
 add_executable(app "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp" ${LIB_SOURCES})
 target_include_directories(app PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(app PRIVATE Threads::Threads)
 
 if(BUILD_TESTS)
     enable_testing()
@@ -33,7 +36,7 @@ if(BUILD_TESTS)
         file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
         add_executable(unit_tests ${TEST_SOURCES} ${LIB_SOURCES})
         target_include_directories(unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-        target_link_libraries(unit_tests PRIVATE GTest::gtest_main)
+        target_link_libraries(unit_tests PRIVATE GTest::gtest_main Threads::Threads)
         include(GoogleTest)
         gtest_discover_tests(unit_tests)
     else()

@@ -35,6 +35,8 @@ std::string browseShopMap(std::istream& input, std::ostream& output, const std::
 // Asks where to deliver. `last` is offered as a shortcut unless its name is empty.
 bool chooseDestination(std::istream& input, std::ostream& output, const Shop& shop,
                        const MapSpot& last, MapSpot& chosen);
+bool chooseDestination(std::istream& input, std::ostream& output, const std::vector<Shop>& shops,
+                       const MapSpot& last, MapSpot& chosen);
 
 // Finds a spot in two steps on a lettered grid, and names it after the closest street.
 bool pickMapSpot(std::istream& input, std::ostream& output, const std::string& title, MapSpot& chosen);

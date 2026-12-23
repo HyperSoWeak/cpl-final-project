@@ -18,8 +18,8 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
     const int innerW = kTotalW - 2;
 
     auto cmdLine = [&](const std::string& cmd, const std::string& example, const std::string& desc) {
-        return std::string(ansi::kAccent) + ansi::kBold + padRight(cmd, 12) + ansi::kReset +
-               ansi::kPrice + padRight(example, 18) + ansi::kReset +
+        return std::string(ansi::kAccent) + ansi::kBold + padRight(cmd, 15) + ansi::kReset +
+               ansi::kPrice + padRight(example, 15) + ansi::kReset +
                ansi::kText + desc + ansi::kReset;
     };
 
@@ -45,7 +45,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
                             ansi::kGreen + ansi::kBold + "✔ 已送達完成" + ansi::kReset,
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(std::string(ansi::kMuted) +
-                            "    選餐並結帳          接單並備餐完成        接單・取餐・配送・送達        自動寫入 data/*.txt" + ansi::kReset,
+                            "   選餐並結帳      接單自動備餐      接單取餐配送      自動寫入 data/*.txt" + ansi::kReset,
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(std::string(ansi::kBold) + ansi::kPrice + "  快速體驗 4 步驟：" + ansi::kReset,
@@ -73,7 +73,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxTop(std::string(ansi::kBadgeBlue) + ansi::kBold + " GUIDE 2 " + ansi::kReset +
                             ansi::kAccent + " 買家端教學（點餐・篩選・結帳）" + ansi::kReset,
                             innerW, ansi::kBorderAccent) << '\n';
-            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
+            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 15) + padRight("輸入範例", 15) + "效果說明" + ansi::kReset,
                             innerW, ansi::kBorderAccent) << '\n';
             frame << boxDivider(innerW, ansi::kBorderAccent) << '\n';
             frame << boxRow(cmdLine("a 編號 量 備註", "a 1 2 少冰", "加入餐點到購物車（數量預設 1、備註可省略）"), innerW, ansi::kBorderAccent) << '\n';
@@ -92,12 +92,12 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxTop(std::string(ansi::kBadgeAmber) + ansi::kBold + " GUIDE 3 " + ansi::kReset +
                             ansi::kPrice + " 賣家端教學（接單・菜單管理・營收）" + ansi::kReset,
                             innerW, ansi::kBorderAmber) << '\n';
-            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
+            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 15) + padRight("輸入範例", 15) + "效果說明" + ansi::kReset,
                             innerW, ansi::kBorderAmber) << '\n';
             frame << boxDivider(innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("y 單號", "y 1", "接受訂單並自動備餐（1-5 秒後自動備餐完成）"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("n 單號", "n 1", "拒絕訂單（訂單與外送紀錄同步取消）"), innerW, ansi::kBorderAmber) << '\n';
-            frame << boxRow(cmdLine("d 單號", "d 1", "備餐完成（備餐中 ──▶ 等待外送員接單）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("d 單號", "d 1", "手動備餐完成（僅用於已備餐中之舊單補推進）"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("f / i 單號", "i 1", "f 切換「只看進行中／全部」｜i 看訂單完整明細"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxDivider(innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("a", "a", "新增商品（依序輸入名稱與單價）"), innerW, ansi::kBorderAmber) << '\n';
@@ -120,7 +120,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
                             ansi::kGreen + ansi::kBold + "已送達" + ansi::kReset,
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
-            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
+            frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 15) + padRight("輸入範例", 15) + "效果說明" + ansi::kReset,
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(cmdLine("a 編號", "a 1", "從左側「待接訂單池」接取訂單（防重複接單）"), innerW, ansi::kBorderCart) << '\n';

@@ -348,7 +348,8 @@ std::string buildOrderScreen(const User& currentUser,
           << keycap("m 1 3", "改量")
           << keycap("r 1", "移除")
           << keycap("x", "清空")
-          << keycap("i 1", "看詳情") << "\n"
+          << keycap("i 1", "看詳情")
+          << keycap("p", "湊單") << "\n"
           << " "
           << keycap("f 素", "篩選")
           << keycap("z", "排序")
@@ -435,11 +436,12 @@ bool runShopSelector(std::istream& input, std::ostream& output,
             }
         }
         line = trim(stripCr(line));
-        if (hasMap && toLowerAscii(line) == "l") {
+        const std::string lower = toLowerAscii(line);
+        if (hasMap && lower == "l") {
             showMap = !showMap;
             continue;
         }
-        if (line.empty() || line == "b" || line == "q") {
+        if (lower.empty() || lower == "b" || lower == "q") {
             if (!initialPick) {
                 outStatus = "已返回「" + openShops[currentIdx].name + "」";
                 outKind = StatusKind::Info;
@@ -599,6 +601,9 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
             } else {
                 const std::size_t prevIdx = currentShopIdx;
                 runShopSelector(input, output, openShops, products, prefs, currentShopIdx, cartsByShop, status, statusKind, false);
+                if (!input) {
+                    break;
+                }
                 if (currentShopIdx != prevIdx) {
                     filter.clear();
                 }
@@ -725,6 +730,11 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            if (shopMenu.empty()) {
+                status = "目前此店家沒有上架餐點";
+                statusKind = StatusKind::Error;
+                continue;
+            }
             if (idx < 1 || idx > static_cast<int>(shopMenu.size())) {
                 status = "找不到編號 " + std::to_string(idx) + " 的餐點";
                 statusKind = StatusKind::Error;
@@ -769,6 +779,11 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            if (shopMenu.empty()) {
+                status = "目前此店家沒有上架餐點";
+                statusKind = StatusKind::Error;
+                continue;
+            }
             if (idx < 1 || idx > static_cast<int>(shopMenu.size())) {
                 status = "找不到編號 " + std::to_string(idx) + " 的餐點";
                 statusKind = StatusKind::Error;
@@ -804,6 +819,11 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
             int idx = 0;
             if (!parseInt(idToken, idx) || !extra.empty()) {
                 status = "格式錯誤，請輸入: i <編號>";
+                statusKind = StatusKind::Error;
+                continue;
+            }
+            if (shopMenu.empty()) {
+                status = "目前此店家沒有上架餐點";
                 statusKind = StatusKind::Error;
                 continue;
             }
@@ -931,13 +951,29 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
             const bool askDestination = mapReady();
             MapSpot destination;
             if (askDestination) {
+                std::vector<Shop> checkoutShops;
+                checkoutShops.reserve(checkoutShopIds.size());
+                for (const auto& sid : checkoutShopIds) {
+                    const auto it = std::find_if(shops.begin(), shops.end(), [&](const Shop& s) {
+                        return s.shopId == sid;
+                    });
+                    if (it != shops.end()) {
+                        checkoutShops.push_back(*it);
+                    }
+                }
                 const auto last = std::find_if(orders.rbegin(), orders.rend(), [&](const Order& o) {
                     return o.buyerId == currentUser.userId && isOnMap(o.destinationLat, o.destinationLng);
                 });
                 const MapSpot previous = last == orders.rend()
                                              ? MapSpot{}
                                              : MapSpot{last->destination, last->destinationLat, last->destinationLng};
-                if (!chooseDestination(input, output, currentShop, previous, destination)) {
+                const bool destOk =
+                    (checkoutShops.size() == 1)
+                        ? chooseDestination(input, output, checkoutShops.front(), previous, destination)
+                        : (checkoutShops.size() > 1
+                               ? chooseDestination(input, output, checkoutShops, previous, destination)
+                               : chooseDestination(input, output, currentShop, previous, destination));
+                if (!destOk) {
                     status = "已取消結帳，購物車還在";
                     statusKind = StatusKind::Info;
                     continue;
@@ -996,7 +1032,7 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                          "（按 q 回主選單 → 按 2 進賣家端接單）";
             } else {
                 status = "已送出 " + std::to_string(createdOrders.size()) + " 筆訂單（" + orderIdList +
-                         "）！餐點 " + formatMoney(totalMeal) + " ＋ 外送費 " + feeLabel +
+                         "）！\n餐點 " + formatMoney(totalMeal) + " ＋ 外送費 " + feeLabel +
                          " ＝ 總計 " + formatMoney(grandTotal) +
                          (askDestination ? ("\n送到：" + destination.name) : "") +
                          "（按 q 回主選單 → 按 2 進賣家端接單）";

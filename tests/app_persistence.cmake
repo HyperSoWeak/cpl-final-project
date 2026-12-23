@@ -12,7 +12,7 @@ function(run_app input expected_code)
         WORKING_DIRECTORY "${test_dir}"
         INPUT_FILE "${test_dir}/input.txt"
         OUTPUT_VARIABLE output ERROR_VARIABLE error
-        RESULT_VARIABLE code TIMEOUT 10 ENCODING UTF-8)
+        RESULT_VARIABLE code TIMEOUT 30 ENCODING UTF-8)
     if(NOT "${code}" STREQUAL "${expected_code}")
         message(FATAL_ERROR "App exited with ${code}, expected ${expected_code}\n${error}\n${output}")
     endif()

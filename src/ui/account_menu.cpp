@@ -41,9 +41,9 @@ std::string formatSignedMoney(long long amount) {
 }
 
 bool isDefaultDemoAccount(const User& u) {
-    return (u.role == Role::Buyer && (u.userId == "U0001" || u.username == "buyer")) ||
-           (u.role == Role::Seller && (u.userId == "U0002" || u.username == "seller")) ||
-           (u.role == Role::Driver && (u.userId == "U0003" || u.username == "driver"));
+    return (u.role == Role::Buyer && u.userId == "U0001" && u.username == "buyer") ||
+           (u.role == Role::Seller && u.userId == "U0002" && u.username == "seller") ||
+           (u.role == Role::Driver && u.userId == "U0003" && u.username == "driver");
 }
 
 std::string deliveryStatusLabel(DeliveryStatus st) {
@@ -414,11 +414,11 @@ std::string buildOverviewScreen(const ThreeSideSummary& s,
     frame << renderStatusBox(status, statusKind);
 
     frame << " "
-          << keycap("h / 1", "全部歷史紀錄 (" + std::to_string(s.allRecords.size()) + ")")
+          << keycap("h/1", "全部紀錄(" + std::to_string(s.allRecords.size()) + ")")
           << keycap("2", "購買紀錄")
           << keycap("3", "賣家接單紀錄")
           << keycap("4", "外送紀錄")
-          << keycap("q / Enter", "返回主選單") << "\n\n"
+          << keycap("q/Enter", "返回主選單") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
     return frame.str();
@@ -449,8 +449,8 @@ std::string buildHistoryScreen(const ThreeSideSummary& s,
     frame << boxTop(tabBadge, innerW, ansi::kBorderAccent) << '\n';
     frame << boxRow(std::string(ansi::kMuted) +
                     padRight("編號", 5) + padRight("類別", 6) + padRight("單號", 7) +
-                    padRight("狀態", 10) + padRight("店家名稱", 25) + padRight("時間", 18) +
-                    padLeft("收支", 11) + ansi::kReset,
+                    padRight("狀態", 10) + padRight("店家名稱", 31) + padRight("時間", 18) +
+                    padLeft("收支", 12) + ansi::kReset,
                     innerW, ansi::kBorderAccent) << '\n';
     frame << boxDivider(innerW, ansi::kBorderAccent) << '\n';
 
@@ -480,9 +480,9 @@ std::string buildHistoryScreen(const ThreeSideSummary& s,
                 << kindColor << padRight(kindTag, 6) << ansi::kReset
                 << ansi::kText << padRight(r.orderId, 7) << ansi::kReset
                 << r.statusColor << padRight("[" + r.statusText + "]", 10) << ansi::kReset
-                << ansi::kText << padRight(r.shopName, 25) << ansi::kReset
+                << ansi::kText << padRight(r.shopName, 31) << ansi::kReset
                 << ansi::kMuted << padRight(r.createdAt.empty() ? "-" : r.createdAt, 18) << ansi::kReset
-                << amtColor << ansi::kBold << padLeft(formatSignedMoney(r.signedAmount), 11) << ansi::kReset;
+                << amtColor << ansi::kBold << padLeft(formatSignedMoney(r.signedAmount), 12) << ansi::kReset;
             frame << boxRow(row.str(), innerW, ansi::kBorderAccent) << '\n';
         }
     }
@@ -615,9 +615,10 @@ void runAccountOverviewMenu(std::istream& input, std::ostream& output,
                 continue;
             }
             const HistoryRecord& r = *shown[static_cast<std::size_t>(idx - 1)];
-            status = r.orderId + "｜" + r.extraInfo + "｜店家：" + r.shopName +
-                     (r.shopAddress.empty() ? "" : ("（" + r.shopAddress + "）")) +
+            status = r.orderId + "｜" + r.extraInfo +
                      "｜收支：" + formatSignedMoney(r.signedAmount) +
+                     "\n店家：" + r.shopName +
+                     (r.shopAddress.empty() ? "" : ("（" + r.shopAddress + "）")) +
                      "\n時間：" + (r.createdAt.empty() ? "-" : r.createdAt) +
                      "｜餐點：" + (r.itemsSummary.empty() ? "（無明細）" : r.itemsSummary);
             statusKind = StatusKind::Info;

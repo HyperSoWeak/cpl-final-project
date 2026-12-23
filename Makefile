@@ -1,5 +1,5 @@
 CXX := g++
-CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -Iinclude
+CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -pthread -Iinclude
 BUILD_DIR := build
 TARGET := $(BUILD_DIR)/app
 TEST_TARGET := $(BUILD_DIR)/tests

@@ -54,6 +54,8 @@ const char* snowModeLabel(SnowMode mode) {
 }
 
 // Deterministic hash for natural-looking drifting snowfall without mutable RNG state.
+// Hash finalizer adapted from Chris Wellons' `lowbias32` (https://nullprogram.com/blog/2018/07/31/);
+// spatial primes 73856093 and 19349663 from Teschner et al. (VMV 2003).
 static std::uint32_t snowHash(std::uint32_t x) {
     x ^= x >> 16;
     x *= 0x7FEB352Du;
@@ -75,11 +77,12 @@ static std::string renderSnowSkyRow(int row, int width, int tick, SnowMode mode)
     static constexpr const char* kColors[] = {ansi::kSnowBright, ansi::kSnowIce, ansi::kSnowDim};
 
     std::ostringstream out;
-    const int drift = ((tick + row) % 4 < 2) ? 1 : -1;
+    const int normTick = ((tick % 1000) + 1000) % 1000;
+    const int drift = ((normTick + row) % 4 < 2) ? 1 : -1;
     for (int c = 0; c < width; ++c) {
         // Shift coordinate upward with tick so flakes visually fall downward each frame.
-        const std::uint32_t sx = static_cast<std::uint32_t>((c - tick - drift + 1000) % 1000);
-        const std::uint32_t sy = static_cast<std::uint32_t>((row - tick + 1000) % 1000);
+        const std::uint32_t sx = static_cast<std::uint32_t>((c - normTick - drift + 2000) % 1000);
+        const std::uint32_t sy = static_cast<std::uint32_t>((row - normTick + 2000) % 1000);
         const std::uint32_t h = snowHash(sx * 73856093u ^ sy * 19349663u);
         if ((h % 100u) < threshold) {
             const char flake = kFlakes[(h >> 8) % 6u];
@@ -460,13 +463,14 @@ void renderSideBySide(std::ostringstream& frame,
                       const std::vector<std::string>& right) {
     const SnowMode mode = currentSnowMode();
     const int tick = snowTick();
+    const int normTick = ((tick % 1000) + 1000) % 1000;
     const std::string plainGap(static_cast<std::size_t>(kGap), ' ');
     const std::size_t maxRows = std::max(left.size(), right.size());
     const std::string leftBlank(static_cast<std::size_t>(kLeftW + 2), ' ');
     for (std::size_t i = 0; i < maxRows; ++i) {
         std::string gap = plainGap;
         if (mode != SnowMode::Off && kGap >= 2) {
-            const std::uint32_t h = snowHash(static_cast<std::uint32_t>(i + 17 - tick + 1000) * 2654435761u);
+            const std::uint32_t h = snowHash(static_cast<std::uint32_t>((static_cast<int>(i) + 17 - normTick + 2000) % 1000) * 2654435761u);
             const std::uint32_t thresh = (mode == SnowMode::Blizzard) ? 55u : 28u;
             if ((h % 100u) < thresh) {
                 static constexpr const char* kFlakes[] = {"*", ".", "+", "o"};

@@ -76,6 +76,76 @@ TEST(MainMenuTest, StartsWithDefaultAccountsThenLogsInSavedAccountAndLogsOut) {
     EXPECT_NE(screen.find("目前已是預設初始狀態"), std::string::npos);
 }
 
+TEST(MainMenuTest, SwitchingBetweenCustomUsersReplacesAllThreeSlotsWithoutMixing) {
+    ApplicationState state;
+    state.users = {
+        {"U0001", "buyer", "1234", Role::Buyer},
+        {"U0002", "seller", "1234", Role::Seller},
+        {"U0003", "driver", "1234", Role::Driver},
+        {"U0004", "alice", "1111", Role::Buyer},
+        {"U0005", "bob", "2222", Role::Buyer},
+    };
+    state.shops = {
+        {"S0001", "U0002", "Seed Shop", "", true},
+        {"S0011", "U0004", "Alice Cafe", "", true},
+        {"S0012", "U0005", "Bob Ramen", "", true},
+    };
+    state.orders = {
+        {"O0001", "U0004", "S0001", 100, OrderStatus::Completed, "2026-12-23 12:00", {}},
+        {"O0002", "U0001", "S0011", 500, OrderStatus::Completed, "2026-12-23 12:10", {}},
+        {"O0003", "U0005", "S0001", 220, OrderStatus::Completed, "2026-12-23 12:20", {}},
+        {"O0004", "U0001", "S0012", 400, OrderStatus::Completed, "2026-12-23 12:30", {}},
+    };
+    state.deliveries = {
+        {"D0001", "O0001", "U0003", DeliveryStatus::Delivered},
+        {"D0002", "O0002", "U0004", DeliveryStatus::Delivered},
+        {"D0003", "O0003", "U0003", DeliveryStatus::Delivered},
+        {"D0004", "O0004", "U0005", DeliveryStatus::Delivered},
+    };
+    state.defaultShopIds = {"S0001"};
+
+    // Login as alice -> exit buyer -> login as bob -> exit buyer -> open [7] -> exit [7] -> quit
+    std::istringstream input("4\nalice\n1111\nq\n4\nbob\n2222\nq\n7\nq\nq\n");
+    std::ostringstream output;
+    std::ostringstream errors;
+    const auto save = [](std::string&) { return true; };
+
+    EXPECT_TRUE(runMainMenu(input, output, errors, state, save));
+    EXPECT_TRUE(errors.str().empty());
+    const auto screen = std::regex_replace(output.str(), std::regex("\x1b\\[[0-?]*[ -/]*[@-~]"), "");
+    const auto overviewPos = screen.find("個人帳號總覽");
+    ASSERT_NE(overviewPos, std::string::npos);
+    const std::string overviewChunk = screen.substr(overviewPos);
+    EXPECT_NE(overviewChunk.find("帳號: bob"), std::string::npos);
+    EXPECT_EQ(overviewChunk.find("alice"), std::string::npos);
+    EXPECT_NE(overviewChunk.find("-$220"), std::string::npos);
+    EXPECT_NE(overviewChunk.find("+$400"), std::string::npos);
+    EXPECT_EQ(overviewChunk.find("+$500"), std::string::npos);
+}
+
+TEST(MainMenuTest, RejectsReservedQUsernameAndDistinguishesRegisterCancel) {
+    ApplicationState state;
+    state.users = {
+        {"U0001", "buyer", "1234", Role::Buyer},
+        {"U0002", "seller", "1234", Role::Seller},
+        {"U0003", "driver", "1234", Role::Driver},
+    };
+    state.shops.push_back({"S0001", "U0002", "Demo Shop", "", true});
+
+    // Try registering "Q" (error) -> cancel register with empty username (info) -> login default buyer (no [7] hint) -> q
+    std::istringstream input("5\nQ\n5\n\n4\nbuyer\n1234\nq\nq\n");
+    std::ostringstream output;
+    std::ostringstream errors;
+    const auto save = [](std::string&) { return true; };
+
+    EXPECT_TRUE(runMainMenu(input, output, errors, state, save));
+    const auto screen = std::regex_replace(output.str(), std::regex("\x1b\\[[0-?]*[ -/]*[@-~]"), "");
+    EXPECT_NE(screen.find("不可使用保留字「q」"), std::string::npos);
+    EXPECT_NE(screen.find("已取消註冊，維持目前帳號狀態"), std::string::npos);
+    EXPECT_NE(screen.find("已登入 buyer（買家）"), std::string::npos);
+    EXPECT_EQ(screen.find("已登入 buyer（買家）｜按 7"), std::string::npos);
+}
+
 TEST(AccountOverviewTest, DisplaysThreeSideCashFlowAndHistoryTabs) {
     const User custom{"U0004", "leonardo", "secret", Role::Buyer};
     const std::vector<Shop> shops{
