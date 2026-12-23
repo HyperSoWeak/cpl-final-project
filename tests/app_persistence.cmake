@@ -30,7 +30,8 @@ if(NOT app_output MATCHES "O0001 已送達完成" OR
     message(FATAL_ERROR "Delivery never reached the completed state")
 endif()
 file(REMOVE_RECURSE "${test_dir}/data/raw")
-run_app("1\n1\ni 1\nq\n2\n2\nf\n" 0)
+# Test Shop is not in the real catalog, so after a restart it counts as the seller's own shop.
+run_app("1\n1\ni 1\nq\n2\n1\nf\n" 0)
 foreach(expected "O0001[^\n]*已完成" "CAT" "New Dish" "辣2" "soy")
     if(NOT app_output MATCHES "${expected}")
         message(FATAL_ERROR "Restart did not restore ${expected}")
