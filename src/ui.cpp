@@ -1066,20 +1066,23 @@ std::string buildSellerScreen(const User& currentUser,
                               std::size_t shopPos,
                               std::size_t totalOwnedShops,
                               const std::vector<Product*>& shopProducts,
-                              const std::vector<Order>& allShopOrders,
+                              const std::vector<Order>& scopeOrders,
                               const std::vector<Order>& visibleOrders,
+                              const std::map<std::string, std::string>& shopNames,
+                              int otherBranchPending,
+                              int totalOwnedPending,
+                              bool allBranchesOrders,
                               bool activeOrdersOnly,
                               const std::string& status,
                               StatusKind statusKind) {
     std::ostringstream frame;
 
-    int pendingCount = 0;
-    for (const auto& o : allShopOrders) {
-        if (o.status == OrderStatus::PendingSeller) {
-            ++pendingCount;
-        }
+    std::string rightMeta = "賣家: " + currentUser.username +
+                            "  •  分店: " + std::to_string(totalOwnedShops) +
+                            "  •  待處理: " + std::to_string(totalOwnedPending);
+    if (otherBranchPending > 0 && !allBranchesOrders) {
+        rightMeta += " (他店 " + std::to_string(otherBranchPending) + ")";
     }
-    const std::string rightMeta = "賣家: " + currentUser.username + "  •  待處理: " + std::to_string(pendingCount);
     frame << renderBanner("賣家管理後台", rightMeta);
 
     // Left Panel (Products — all items, including off-shelf)
@@ -1141,20 +1144,29 @@ std::string buildSellerScreen(const User& currentUser,
 
     // Right Panel (Orders — newest first, index matches y/n/d/i commands)
     std::vector<std::string> right;
+    const std::string scopeTag = allBranchesOrders
+                                     ? (std::string(ansi::kBadgeGreen) + ansi::kBold + " 全分店 " + ansi::kReset)
+                                     : (std::string(ansi::kMuted) + "本店" + ansi::kReset);
     const std::string filterTag = activeOrdersOnly
                                       ? (std::string(ansi::kBadgeBlue) + ansi::kBold + " 進行中 " + ansi::kReset)
                                       : (std::string(ansi::kMuted) + "全部" + ansi::kReset);
     const std::string countLabel = activeOrdersOnly
                                        ? (" (" + std::to_string(visibleOrders.size()) + "/" +
-                                          std::to_string(allShopOrders.size()) + ")")
-                                       : (" (" + std::to_string(allShopOrders.size()) + ")");
+                                          std::to_string(scopeOrders.size()) + ")")
+                                       : (" (" + std::to_string(scopeOrders.size()) + ")");
     const std::string ordBadge = std::string(ansi::kBadgeAmber) + ansi::kBold + " ORDERS " + ansi::kReset +
-                                 ansi::kPrice + countLabel + ansi::kReset + " " + filterTag;
+                                 ansi::kPrice + countLabel + ansi::kReset + " " + scopeTag + " " + filterTag;
     right.push_back(boxTop(ordBadge, kRightW, ansi::kBorderAmber));
+
+    if (otherBranchPending > 0 && !allBranchesOrders) {
+        right.push_back(boxRow(std::string(ansi::kPrice) + ansi::kBold + "⚠ 他店有 " +
+                               std::to_string(otherBranchPending) + " 筆待接單（按 g 跨店接單）" + ansi::kReset,
+                               kRightW, ansi::kBorderAmber));
+    }
 
     if (visibleOrders.empty()) {
         right.push_back(boxRow("", kRightW, ansi::kBorderAmber));
-        if (activeOrdersOnly && !allShopOrders.empty()) {
+        if (activeOrdersOnly && !scopeOrders.empty()) {
             right.push_back(boxRow(std::string(ansi::kMuted) + "     目前沒有待處理／進行中訂單" + ansi::kReset,
                                    kRightW, ansi::kBorderAmber));
             right.push_back(boxRow(std::string(ansi::kMuted) + "       輸入 f 切換顯示全部訂單" + ansi::kReset,
@@ -1179,7 +1191,11 @@ std::string buildSellerScreen(const User& currentUser,
             head << leftStr << std::string(static_cast<std::size_t>(spaceBetween), ' ')
                  << ansi::kBold << ansi::kPrice << totalStr << ansi::kReset;
             right.push_back(boxRow(head.str(), kRightW, ansi::kBorderAmber));
-            right.push_back(boxRow(std::string(ansi::kMuted) + "   " + summarizeOrderItems(o) + ansi::kReset,
+            const auto snit = shopNames.find(o.shopId);
+            const std::string shopPrefix = allBranchesOrders
+                                               ? ("[" + (snit != shopNames.end() ? snit->second : o.shopId) + "] ")
+                                               : "";
+            right.push_back(boxRow(std::string(ansi::kMuted) + "   " + shopPrefix + summarizeOrderItems(o) + ansi::kReset,
                                    kRightW, ansi::kBorderAmber));
         }
     }
@@ -1195,9 +1211,18 @@ std::string buildSellerScreen(const User& currentUser,
     }
     right.push_back(boxDivider(kRightW, ansi::kBorderAmber));
     {
-        const long long activeRevenue = calculateShopRevenueStats(allShopOrders, shop.shopId).activeRevenue;
+        long long activeRevenue = 0;
+        if (allBranchesOrders) {
+            for (const auto& o : scopeOrders) {
+                if (o.status != OrderStatus::Cancelled) {
+                    activeRevenue += o.totalPrice;
+                }
+            }
+        } else {
+            activeRevenue = calculateShopRevenueStats(scopeOrders, shop.shopId).activeRevenue;
+        }
         const int revClamped = static_cast<int>(std::min<long long>(activeRevenue, std::numeric_limits<int>::max()));
-        const std::string label = "有效訂單金額";
+        const std::string label = allBranchesOrders ? "全分店有效金額" : "有效訂單金額";
         const std::string revStr = formatMoney(revClamped);
         const int spaceBetween = std::max(1, (kRightW - 2) - visibleWidth(label) - visibleWidth(revStr));
         std::ostringstream revRow;
@@ -1220,11 +1245,12 @@ std::string buildSellerScreen(const User& currentUser,
           << keycap("x 1", "刪除")
           << keycap("p 10", "調價%")
           << keycap("w", "店資訊")
-          << keycap("s", "分店") << "\n"
+          << keycap("s", "分店管理") << "\n"
           << " "
           << keycap("y 1", "接單")
           << keycap("n 1", "拒單")
           << keycap("d 1", "備餐完")
+          << keycap("g", allBranchesOrders ? "看本店" : "全分店單")
           << keycap("f", activeOrdersOnly ? "全部訂單" : "只看進行中")
           << keycap("i 1", "詳情")
           << keycap("k", "營收")
@@ -1235,82 +1261,12 @@ std::string buildSellerScreen(const User& currentUser,
     return frame.str();
 }
 
-std::size_t runSellerShopSelector(const std::vector<Shop*>& ownedShops,
-                                  const std::vector<Product>& allProducts,
-                                  const std::vector<Order>& orders,
-                                  std::size_t currentIdx,
-                                  std::string& outStatus,
-                                  StatusKind& outKind) {
-    std::string msg = "請輸入分店編號（1-" + std::to_string(ownedShops.size()) + "），或按 Enter 返回。";
-    StatusKind msgKind = StatusKind::Info;
-
-    while (true) {
-        std::ostringstream frame;
-        frame << renderBanner("切換管理分店", "分店數: " + std::to_string(ownedShops.size()));
-
-        const int innerW = kTotalW - 2;
-        frame << boxTop(std::string(ansi::kBadgeBlue) + ansi::kBold + " SHOPS " + ansi::kReset +
-                        ansi::kAccent + " 我的店家列表" + ansi::kReset,
-                        innerW, ansi::kBorderAccent) << '\n';
-        frame << boxRow(std::string(ansi::kMuted) +
-                        "編號 狀態   店家名稱                     商品   總單  待處理" + ansi::kReset,
-                        innerW, ansi::kBorderAccent) << '\n';
-        frame << boxDivider(innerW, ansi::kBorderAccent) << '\n';
-
-        for (std::size_t i = 0; i < ownedShops.size(); ++i) {
-            const Shop& s = *ownedShops[i];
-            int prodCount = 0;
-            for (const auto& p : allProducts) {
-                if (p.shopId == s.shopId) ++prodCount;
-            }
-            const auto sOrders = getOrdersByShop(orders, s.shopId);
-            int pending = 0;
-            for (const auto& o : sOrders) {
-                if (o.status == OrderStatus::PendingSeller) ++pending;
-            }
-            const std::string stLabel = s.isOpen
-                                            ? (std::string(ansi::kGreen) + "營業中" + ansi::kReset)
-                                            : (std::string(ansi::kRed) + "休息中" + ansi::kReset);
-            std::ostringstream row;
-            row << ansi::kAccent << ansi::kBold << formatIndexBracket(static_cast<int>(i + 1)) << ansi::kReset << " "
-                << stLabel << " "
-                << ansi::kText << padRight(s.name, 26) << ansi::kReset << " "
-                << ansi::kMuted << padLeft(std::to_string(prodCount) + "項", 5) << ansi::kReset << "  "
-                << ansi::kMuted << padLeft(std::to_string(sOrders.size()) + "筆", 5) << ansi::kReset << "  "
-                << (pending > 0 ? ansi::kPrice : ansi::kMuted) << padLeft(std::to_string(pending) + "筆", 5) << ansi::kReset;
-            frame << boxRow(row.str(), innerW, ansi::kBorderAccent) << '\n';
-        }
-        frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
-        frame << renderStatusBox(msg, msgKind);
-        frame << " " << keycap("1-" + std::to_string(ownedShops.size()), "選擇分店")
-              << keycap("Enter", "返回後台") << "\n\n"
-              << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
-
-        std::cout << frame.str() << std::flush;
-        std::string line;
-        if (!std::getline(std::cin, line)) {
-            return currentIdx;
-        }
-        line = trim(stripCr(line));
-        if (line.empty() || line == "b" || line == "q") {
-            return currentIdx;
-        }
-        int choice = 0;
-        if (!parseInt(line, choice) || choice < 1 || choice > static_cast<int>(ownedShops.size())) {
-            msg = "請輸入有效的分店編號（1-" + std::to_string(ownedShops.size()) + "）";
-            msgKind = StatusKind::Error;
-            continue;
-        }
-        const std::size_t nextIdx = static_cast<std::size_t>(choice - 1);
-        outStatus = "已切換管理分店至「" + ownedShops[nextIdx]->name + "」";
-        outKind = StatusKind::Ok;
-        return nextIdx;
-    }
-}
-
-bool createShopForSeller(const User& currentUser, std::vector<Shop>& shops) {
-    std::cout << renderBanner("建立新店家", currentUser.username)
-              << renderStatusBox("此賣家帳號尚未建立店家，請先填寫店家資訊（直接按 Enter 可取消）。", StatusKind::Info)
+bool createShopForSeller(const User& currentUser, std::vector<Shop>& shops, bool isFirstShop = true) {
+    const std::string promptText = isFirstShop
+                                       ? "此賣家帳號尚未建立店家，請先填寫店家資訊（直接按 Enter 可取消）。"
+                                       : "新增分店：請填寫新分店資訊（直接按 Enter 可取消）。";
+    std::cout << renderBanner(isFirstShop ? "建立新店家" : "開設新分店", currentUser.username)
+              << renderStatusBox(promptText, StatusKind::Info)
               << std::flush;
     const std::string name = readLineTrimmed(std::string(ansi::kAccent) + "❯ 店家名稱: " + ansi::kReset);
     if (name.empty()) {
@@ -1327,6 +1283,141 @@ bool createShopForSeller(const User& currentUser, std::vector<Shop>& shops) {
     const std::string shopId = Storage::nextId("S", ids);
     shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category});
     return true;
+}
+
+std::size_t runSellerShopSelector(const User& currentUser,
+                                  std::vector<Shop>& shops,
+                                  const std::vector<Product>& allProducts,
+                                  const std::vector<Order>& orders,
+                                  std::size_t currentIdx,
+                                  std::string& outStatus,
+                                  StatusKind& outKind) {
+    std::string msg = "輸入 1-N 切換分店｜n 開設新分店｜t <編號> 快速開關店｜Enter 返回。";
+    StatusKind msgKind = StatusKind::Info;
+
+    while (true) {
+        std::vector<Shop*> ownedShops;
+        for (auto& s : shops) {
+            if (s.sellerId == currentUser.userId) {
+                ownedShops.push_back(&s);
+            }
+        }
+        if (ownedShops.empty()) {
+            return 0;
+        }
+        if (currentIdx >= ownedShops.size()) {
+            currentIdx = 0;
+        }
+
+        std::ostringstream frame;
+        frame << renderBanner("分店管理中心", currentUser.username + "  •  共 " +
+                              std::to_string(ownedShops.size()) + " 間分店");
+
+        const int innerW = kTotalW - 2;
+        frame << boxTop(std::string(ansi::kBadgeBlue) + ansi::kBold + " BRANCHES " + ansi::kReset +
+                        ansi::kAccent + " 我的分店列表" + ansi::kReset,
+                        innerW, ansi::kBorderAccent) << '\n';
+        frame << boxRow(std::string(ansi::kMuted) +
+                        "編號 狀態   店家名稱                 分類   商品   待接   有效營收" + ansi::kReset,
+                        innerW, ansi::kBorderAccent) << '\n';
+        frame << boxDivider(innerW, ansi::kBorderAccent) << '\n';
+
+        for (std::size_t i = 0; i < ownedShops.size(); ++i) {
+            const Shop& s = *ownedShops[i];
+            int prodCount = 0;
+            for (const auto& p : allProducts) {
+                if (p.shopId == s.shopId) ++prodCount;
+            }
+            const auto stats = calculateShopRevenueStats(orders, s.shopId);
+            const int revClamped = static_cast<int>(
+                std::min<long long>(stats.activeRevenue, std::numeric_limits<int>::max()));
+            const std::string cat = s.category.empty() ? "精選" : s.category;
+            const std::string stLabel = s.isOpen
+                                            ? (std::string(ansi::kGreen) + "營業中" + ansi::kReset)
+                                            : (std::string(ansi::kRed) + "休息中" + ansi::kReset);
+            const std::string curMark = (i == currentIdx) ? "▸" : " ";
+            std::ostringstream row;
+            row << ansi::kAccent << ansi::kBold << formatIndexBracket(static_cast<int>(i + 1)) << ansi::kReset
+                << ansi::kAccent << curMark << ansi::kReset
+                << stLabel << " "
+                << ansi::kText << padRight(s.name, 22) << ansi::kReset << " "
+                << ansi::kMuted << padRight(cat, 6) << ansi::kReset << " "
+                << ansi::kMuted << padLeft(std::to_string(prodCount) + "項", 5) << ansi::kReset << "  "
+                << (stats.pendingOrders > 0 ? (std::string(ansi::kPrice) + ansi::kBold) : std::string(ansi::kMuted))
+                << padLeft(std::to_string(stats.pendingOrders) + "筆", 5) << ansi::kReset << "  "
+                << ansi::kGreen << padLeft(formatMoney(revClamped), 9) << ansi::kReset;
+            frame << boxRow(row.str(), innerW, ansi::kBorderAccent) << '\n';
+        }
+        frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
+        frame << renderStatusBox(msg, msgKind);
+        frame << " " << keycap("1-" + std::to_string(ownedShops.size()), "切換分店")
+              << keycap("n", "開設新分店")
+              << keycap("t 1", "開關分店")
+              << keycap("Enter", "返回後台") << "\n\n"
+              << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
+
+        std::cout << frame.str() << std::flush;
+        std::string line;
+        if (!std::getline(std::cin, line)) {
+            return currentIdx;
+        }
+        line = trim(stripCr(line));
+        if (line.empty() || line == "b" || line == "q") {
+            return currentIdx;
+        }
+
+        std::istringstream iss(line);
+        std::string cmd;
+        std::string arg;
+        std::string extra;
+        iss >> cmd >> arg >> extra;
+        cmd = toLowerAscii(cmd);
+
+        if (cmd == "n" || cmd == "new" || cmd == "add") {
+            if (createShopForSeller(currentUser, shops, false)) {
+                std::size_t newIdx = 0;
+                std::size_t count = 0;
+                for (const auto& s : shops) {
+                    if (s.sellerId == currentUser.userId) {
+                        newIdx = count;
+                        ++count;
+                    }
+                }
+                currentIdx = newIdx;
+                msg = "已成功開設新分店！「" + shops.back().name + "」（" + shops.back().shopId + "），可輸入編號或 Enter 進入管理。";
+                msgKind = StatusKind::Ok;
+            } else {
+                msg = "已取消開設新分店";
+                msgKind = StatusKind::Info;
+            }
+            continue;
+        }
+        if (cmd == "t" || cmd == "toggle") {
+            int target = 0;
+            if (!parseInt(arg, target) || !extra.empty() ||
+                target < 1 || target > static_cast<int>(ownedShops.size())) {
+                msg = "格式錯誤，請輸入 t <分店編號>（例：t 1）";
+                msgKind = StatusKind::Error;
+                continue;
+            }
+            Shop& s = *ownedShops[static_cast<std::size_t>(target - 1)];
+            toggleShopOpen(s, !s.isOpen);
+            msg = "已將分店「" + s.name + "」設為" + (s.isOpen ? "營業中" : "休息中");
+            msgKind = StatusKind::Ok;
+            continue;
+        }
+
+        int choice = 0;
+        if (!parseInt(line, choice) || choice < 1 || choice > static_cast<int>(ownedShops.size())) {
+            msg = "請輸入 1-" + std::to_string(ownedShops.size()) + "、n 新增分店、t <編號> 開關店，或 Enter 返回。";
+            msgKind = StatusKind::Error;
+            continue;
+        }
+        const std::size_t nextIdx = static_cast<std::size_t>(choice - 1);
+        outStatus = "已切換管理分店至「" + ownedShops[nextIdx]->name + "」";
+        outKind = StatusKind::Ok;
+        return nextIdx;
+    }
 }
 
 // ============================================================================
@@ -1739,6 +1830,29 @@ std::string buildMainMenuScreen(const User& activeBuyer,
     right.push_back(boxRow(std::string(ansi::kMuted) + "待外送接單    " + ansi::kReset +
                            (waitingDriverOrders > 0 ? ansi::kGreen : ansi::kMuted) + ansi::kBold +
                            std::to_string(waitingDriverOrders) + " 筆" + ansi::kReset,
+                           kRightW, ansi::kBorderCart));
+    std::vector<const Shop*> sellerOwned;
+    std::size_t sellerOpenCount = 0;
+    for (const auto& s : shops) {
+        if (s.sellerId == activeSeller.userId) {
+            sellerOwned.push_back(&s);
+            if (s.isOpen) ++sellerOpenCount;
+        }
+    }
+    std::string sellerPreview;
+    if (sellerOwned.empty()) {
+        sellerPreview = "尚未建立";
+    } else if (sellerOwned.size() == 1) {
+        sellerPreview = sellerOwned[0]->name;
+    } else {
+        sellerPreview = sellerOwned[0]->name + " 等" + std::to_string(sellerOwned.size()) + "家";
+    }
+
+    right.push_back(boxRow(std::string(ansi::kMuted) + "我的分店      " + ansi::kReset +
+                           ansi::kPrice + ansi::kBold + std::to_string(sellerOwned.size()) +
+                           ansi::kMuted + " 間（營業 " + std::to_string(sellerOpenCount) + "）" + ansi::kReset,
+                           kRightW, ansi::kBorderCart));
+    right.push_back(boxRow(std::string(ansi::kMuted) + "  ↳ " + sellerPreview + ansi::kReset,
                            kRightW, ansi::kBorderCart));
     right.push_back(boxRow(std::string(ansi::kMuted) + "聖誕雪景      " + ansi::kReset +
                            ansi::kSnowIce + ansi::kBold + snowModeLabel(currentSnowMode()) + ansi::kReset,
@@ -2306,7 +2420,8 @@ void runSellerMenu(User& currentUser,
 
     std::size_t currentShopIdx = 0;
     bool activeOrdersOnly = false;
-    std::string status = "收到新訂單後：輸入 y 1 接單 → d 1 備餐完成（外送員即可接單）｜輸入 h 看完整教學";
+    bool allBranchesOrders = false;
+    std::string status = "收到新訂單後：y 1 接單 → d 1 備餐完成｜s 管理／新增分店｜g 跨店接單";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -2319,6 +2434,11 @@ void runSellerMenu(User& currentUser,
         }
         Shop& shop = *ownedShops[currentShopIdx];
 
+        std::map<std::string, std::string> ownedShopNames;
+        for (const Shop* os : ownedShops) {
+            ownedShopNames[os->shopId] = os->name;
+        }
+
         std::vector<Product*> shopProducts;
         for (auto& p : products) {
             if (p.shopId == shop.shopId) {
@@ -2326,25 +2446,41 @@ void runSellerMenu(User& currentUser,
             }
         }
 
-        // Order list shown newest first for quick handling of incoming orders.
-        std::vector<Order> allShopOrders = getOrdersByShop(orders, shop.shopId);
-        std::reverse(allShopOrders.begin(), allShopOrders.end());
+        int otherBranchPending = 0;
+        int totalOwnedPending = 0;
+        std::vector<Order> scopeOrders;
+        for (auto it = orders.rbegin(); it != orders.rend(); ++it) {
+            if (!ownedShopNames.contains(it->shopId)) {
+                continue;
+            }
+            if (it->status == OrderStatus::PendingSeller) {
+                ++totalOwnedPending;
+                if (it->shopId != shop.shopId) {
+                    ++otherBranchPending;
+                }
+            }
+            if (allBranchesOrders || it->shopId == shop.shopId) {
+                scopeOrders.push_back(*it);
+            }
+        }
 
         std::vector<Order> visibleOrders;
         if (activeOrdersOnly) {
-            for (const auto& o : allShopOrders) {
+            for (const auto& o : scopeOrders) {
                 if (o.status != OrderStatus::Completed && o.status != OrderStatus::Cancelled) {
                     visibleOrders.push_back(o);
                 }
             }
         } else {
-            visibleOrders = allShopOrders;
+            visibleOrders = scopeOrders;
         }
 
         {
             std::lock_guard<std::mutex> ioLock(consoleMutex());
             std::cout << buildSellerScreen(currentUser, shop, currentShopIdx, ownedShops.size(),
-                                           shopProducts, allShopOrders, visibleOrders, activeOrdersOnly,
+                                           shopProducts, scopeOrders, visibleOrders, ownedShopNames,
+                                           otherBranchPending, totalOwnedPending,
+                                           allBranchesOrders, activeOrdersOnly,
                                            status, statusKind)
                       << std::flush;
         }
@@ -2391,7 +2527,7 @@ void runSellerMenu(User& currentUser,
                 currentShopIdx = static_cast<std::size_t>(target - 1);
                 status = "已切換管理分店至「" + ownedShops[currentShopIdx]->name + "」";
             } else {
-                currentShopIdx = runSellerShopSelector(ownedShops, products, orders, currentShopIdx, status, statusKind);
+                currentShopIdx = runSellerShopSelector(currentUser, shops, products, orders, currentShopIdx, status, statusKind);
             }
         } else if (cmd == "a") {
             const std::string name = readLineTrimmed(std::string(ansi::kAccent) + "❯ 新商品名稱（Enter 取消）: " + ansi::kReset);
@@ -2604,6 +2740,12 @@ void runSellerMenu(User& currentUser,
             }
             status = report.str();
             statusKind = StatusKind::Info;
+        } else if (cmd == "g" || cmd == "all") {
+            allBranchesOrders = !allBranchesOrders;
+            status = allBranchesOrders
+                         ? "訂單面板已切換為「全分店訂單總覽」（可直接接取任一分店訂單）"
+                         : "訂單面板已切換為「僅顯示本店訂單」";
+            statusKind = StatusKind::Info;
         } else if (cmd == "f" || cmd == "filter") {
             activeOrdersOnly = !activeOrdersOnly;
             status = activeOrdersOnly
@@ -2646,12 +2788,14 @@ void runSellerMenu(User& currentUser,
                 continue;
             }
             std::string errMsg;
+            const auto snit = ownedShopNames.find(mutOrder->shopId);
+            const std::string orderBranchTag = "（" + (snit != ownedShopNames.end() ? snit->second : mutOrder->shopId) + "）";
             if (cmd == "y") {
                 if (!acceptOrder(*mutOrder, errMsg)) {
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
-                    status = "已接單 " + orderId + "，狀態更新為「備餐中」";
+                    status = "已接單 " + orderId + orderBranchTag + "，狀態更新為「備餐中」";
                 }
             } else if (cmd == "n") {
                 Delivery* mutDelivery = findMutableDelivery(deliveries, orderId);
@@ -2662,7 +2806,7 @@ void runSellerMenu(User& currentUser,
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
-                    status = "已拒絕訂單 " + orderId + "（訂單與外送狀態皆已取消）";
+                    status = "已拒絕訂單 " + orderId + orderBranchTag + "（訂單與外送狀態皆已取消）";
                     statusKind = StatusKind::Info;
                 }
             } else {
@@ -2670,7 +2814,7 @@ void runSellerMenu(User& currentUser,
                     status = errMsg;
                     statusKind = StatusKind::Error;
                 } else {
-                    status = "訂單 " + orderId + " 備餐完成！狀態更新為「等待外送員」";
+                    status = "訂單 " + orderId + orderBranchTag + " 備餐完成！狀態更新為「等待外送員」";
                 }
             }
         } else {
