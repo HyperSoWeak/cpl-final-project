@@ -19,9 +19,10 @@ namespace {
 constexpr double kMetersPerLat = 110800.0;
 constexpr double kMetersPerLng = 100900.0;
 
-constexpr int kSub = 3; // colour samples per dot, on each axis
-constexpr double kMinStroke = 1.5;
-constexpr double kMaxStroke = 9.0;
+constexpr int kSub = 4; // colour samples per dot, on each axis
+constexpr int kCellW = 2 * kSub;
+constexpr int kCellH = 4 * kSub;
+constexpr double kMaxStroke = 9.0; // in dots
 
 constexpr Rgb kCity{22, 28, 43};
 constexpr Rgb kCampus{22, 64, 52};
@@ -36,14 +37,10 @@ constexpr Rgb kWhite{255, 255, 255};
 constexpr Rgb kInk{24, 24, 28};
 constexpr Rgb kRider{255, 214, 64};
 
-// Stroke levels, weakest first. The strongest one wins where two strokes meet.
-enum StrokeLevel { kNoStroke, kMinorRoad, kAvenue, kMajorRoad, kRoute, kTrail };
-constexpr std::array<Rgb, 6> kStrokeColor{{
-    {0, 0, 0}, kAlley, {150, 206, 116}, {226, 176, 92}, {255, 86, 120}, {255, 255, 255}}};
-
-// Quarter blocks indexed by bits: 1 upper left, 2 upper right, 4 lower left, 8 lower right.
-constexpr std::array<char32_t, 16> kQuarters{U' ', U'▘', U'▝', U'▀', U'▖', U'▌', U'▞', U'▛',
-                                             U'▗', U'▚', U'▐', U'▜', U'▄', U'▙', U'▟', U'█'};
+constexpr Rgb kAvenue{150, 206, 116};
+constexpr Rgb kMajorRoad{226, 176, 92};
+constexpr Rgb kRoute{255, 86, 120};
+constexpr Rgb kTrail{255, 255, 255};
 
 Rgb mix(Rgb a, Rgb b, double t) {
     const auto channel = [t](unsigned char x, unsigned char y) {
@@ -269,7 +266,6 @@ std::u32string decodeUtf8(const std::string& text) {
 MapView::MapView(const std::vector<MapFeature>& map, int cols, int rows, Geo center, double metersPerDot)
     : cols_(cols), rows_(rows), width_(cols * 2), height_(rows * 4), center_(center), metersPerDot_(metersPerDot),
       colors_(static_cast<std::size_t>(width_ * kSub * height_ * kSub), kCity),
-      dots_(static_cast<std::size_t>(width_ * height_), kNoStroke),
       cells_(static_cast<std::size_t>(cols * rows)) {
     const auto each = [&](const std::string& kind, const auto& draw) {
         for (const auto& feature : map) {
@@ -290,18 +286,17 @@ MapView::MapView(const std::vector<MapFeature>& map, int cols, int rows, Geo cen
             fill(f, onCampus ? kHall : kHouse);
         }
     });
-    const auto strokeAll = [&](const MapFeature& f, int level, double meters) {
-        for (const auto& part : f.parts) {
-            stroke(part, level, meters);
-        }
+    const auto strokeAll = [&](const std::string& kind, double meters, Rgb color, std::optional<Rgb> offCity = {}) {
+        each(kind, [&](const MapFeature& f) {
+            for (const auto& part : f.parts) {
+                stroke(part, meters, color, offCity);
+            }
+        });
     };
-    each("avenue", [&](const MapFeature& f) { strokeAll(f, kAvenue, 9); });
-    each("major", [&](const MapFeature& f) { strokeAll(f, kMajorRoad, 16); });
-    each("minor", [&](const MapFeature& f) {
-        for (const auto& part : f.parts) {
-            thinLine(part);
-        }
-    });
+    // Small streets stay close to the colour around them, so shops and main roads stand out.
+    strokeAll("minor", 5, kAlley, kCampusLane);
+    strokeAll("avenue", 9, kAvenue);
+    strokeAll("major", 16, kMajorRoad);
     compose(0, 0, cols_, rows_);
 }
 
@@ -328,12 +323,12 @@ bool MapView::contains(Geo at) const {
 }
 
 void MapView::drawRoute(const std::vector<Geo>& path) {
-    stroke(path, kRoute, 10);
+    stroke(path, 10, kRoute);
     compose(0, 0, cols_, rows_);
 }
 
 void MapView::drawTrail(const std::vector<Geo>& path) {
-    stroke(path, kTrail, 10);
+    stroke(path, 10, kTrail);
     for (std::size_t i = 1; i < path.size(); ++i) {
         const auto [c0, r0] = cellOf(path[i - 1]);
         const auto [c1, r1] = cellOf(path[i]);
@@ -377,121 +372,127 @@ void MapView::fill(const MapFeature& feature, Rgb color) {
     }
 }
 
-void MapView::mark(double x, double y, int level) {
-    if (x >= 0 && y >= 0 && x < width_ && y < height_) {
-        int& dot = dots_[static_cast<std::size_t>(static_cast<int>(y) * width_ + static_cast<int>(x))];
-        dot = std::max(dot, level);
-    }
-}
-
-void MapView::stroke(const std::vector<Geo>& path, int level, double meters) {
-    const double radius = std::clamp(meters / metersPerDot_, kMinStroke, kMaxStroke) / 2;
+void MapView::stroke(const std::vector<Geo>& path, double meters, Rgb color, std::optional<Rgb> offCityColor) {
+    const double narrowest = offCityColor ? 0.9 : 1.6; // keeps small streets visible when seen from far away
+    const double radius = std::clamp(meters / metersPerDot_, narrowest, kMaxStroke) / 2;
+    const auto firstSample = [](double dot, int size) {
+        return static_cast<int>(std::clamp(dot, 0.0, static_cast<double>(size)) * kSub);
+    };
     for (std::size_t i = 1; i < path.size(); ++i) {
         const Dot a = project(path[i - 1]);
         const Dot b = project(path[i]);
-        const int steps = std::max(1, static_cast<int>(std::hypot(b.x - a.x, b.y - a.y) / 0.25));
-        for (int step = 0; step <= steps; ++step) {
-            const double px = a.x + (b.x - a.x) * step / steps;
-            const double py = a.y + (b.y - a.y) * step / steps;
-            for (double y = std::floor(py - radius); y <= py + radius; ++y) {
-                for (double x = std::floor(px - radius); x <= px + radius; ++x) {
-                    if (std::hypot(x + 0.5 - px, y + 0.5 - py) <= radius) {
-                        mark(x, y, level);
-                    }
+        const double dx = b.x - a.x;
+        const double dy = b.y - a.y;
+        const double length2 = dx * dx + dy * dy;
+        const int x1 = firstSample(std::max(a.x, b.x) + radius + 1, width_);
+        const int y1 = firstSample(std::max(a.y, b.y) + radius + 1, height_);
+        for (int y = firstSample(std::min(a.y, b.y) - radius, height_); y < y1; ++y) {
+            for (int x = firstSample(std::min(a.x, b.x) - radius, width_); x < x1; ++x) {
+                const double px = (x + 0.5) / kSub - a.x;
+                const double py = (y + 0.5) / kSub - a.y;
+                const double t = length2 == 0 ? 0 : std::clamp((px * dx + py * dy) / length2, 0.0, 1.0);
+                const double ox = px - t * dx;
+                const double oy = py - t * dy;
+                if (ox * ox + oy * oy <= radius * radius) {
+                    Rgb& sample = colors_[static_cast<std::size_t>(y * width_ * kSub + x)];
+                    const bool inCity = sample == kCity || sample == kHouse || sample == color;
+                    sample = offCityColor && !inCity ? *offCityColor : color;
                 }
             }
         }
     }
 }
 
-void MapView::thinLine(const std::vector<Geo>& path) {
-    for (std::size_t i = 1; i < path.size(); ++i) {
-        const Dot a = project(path[i - 1]);
-        const Dot b = project(path[i]);
-        const int steps = std::max(1, static_cast<int>(std::hypot(b.x - a.x, b.y - a.y) / 0.4));
-        for (int step = 0; step <= steps; ++step) {
-            mark(a.x + (b.x - a.x) * step / steps, a.y + (b.y - a.y) * step / steps, kMinorRoad);
+// A terminal cell shows one character in two colours. Try every way a block character can split the cell,
+// average the samples on each side, and keep the split that differs least from the samples.
+// The averages smooth slanted edges, while the split keeps the edge itself sharp.
+MapCell MapView::bestCell(int col, int row) const {
+    struct Sum {
+        std::array<double, 3> total{};
+        int count = 0;
+        void add(const Sum& other) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                total[i] += other.total[i];
+            }
+            count += other.count;
+        }
+        double score() const {
+            return count == 0 ? 0 : (total[0] * total[0] + total[1] * total[1] + total[2] * total[2]) / count;
+        }
+        Rgb color() const {
+            const auto channel = [&](std::size_t i) {
+                return static_cast<unsigned char>(std::lround(std::sqrt(total[i] / count)));
+            };
+            return {channel(0), channel(1), channel(2)};
+        }
+    };
+    const auto sampleAt = [&](int x, int y) {
+        return colors_[static_cast<std::size_t>((row * kCellH + y) * width_ * kSub + col * kCellW + x)];
+    };
+
+    std::array<Sum, 8> columns{};  // eighths from the left
+    std::array<Sum, 8> lines{};    // eighths from the bottom
+    std::array<Sum, 4> quarters{}; // upper left, upper right, lower left, lower right
+    Sum all;
+    const Rgb first = sampleAt(0, 0);
+    bool plain = true;
+    for (int y = 0; y < kCellH; ++y) {
+        for (int x = 0; x < kCellW; ++x) {
+            const Rgb c = sampleAt(x, y);
+            plain = plain && c == first;
+            // Squares are close to real light intensity, so averages do not turn out too dark.
+            const Sum one{{static_cast<double>(c.r * c.r), static_cast<double>(c.g * c.g), static_cast<double>(c.b * c.b)}, 1};
+            columns[static_cast<std::size_t>(x * 8 / kCellW)].add(one);
+            lines[static_cast<std::size_t>(7 - y * 8 / kCellH)].add(one);
+            quarters[static_cast<std::size_t>(y * 2 / kCellH * 2 + x * 2 / kCellW)].add(one);
+            all.add(one);
         }
     }
-}
+    if (plain) {
+        return {U' ', first, first};
+    }
 
-// Most common colour in a run of quarters: 0 upper left, 1 upper right, 2 lower left, 3 lower right.
-// Averaging instead would blend neighbours into in-between shades and blur every edge.
-Rgb MapView::dominant(int col, int row, int firstQuarter, int count) const {
-    std::array<std::pair<Rgb, int>, 8> seen{};
-    std::size_t kinds = 0;
-    for (int quarter = firstQuarter; quarter < firstQuarter + count; ++quarter) {
-        const int x0 = (col * 2 + quarter % 2) * kSub;
-        const int y0 = (row * 4 + quarter / 2 * 2) * kSub;
-        for (int y = y0; y < y0 + 2 * kSub; ++y) {
-            for (int x = x0; x < x0 + kSub; ++x) {
-                const Rgb color = colors_[static_cast<std::size_t>(y * width_ * kSub + x)];
-                std::size_t i = 0;
-                while (i < kinds && seen[i].first != color) {
-                    ++i;
-                }
-                if (i == kinds) {
-                    seen[kinds++].first = color; // the map uses only seven fill colours
-                }
-                ++seen[i].second;
+    MapCell best{U' ', all.color(), all.color()};
+    double bestScore = all.score() * (1 + 1e-9);
+    const auto consider = [&](char32_t ch, const Sum& inside) {
+        Sum outside = all;
+        for (std::size_t i = 0; i < 3; ++i) {
+            outside.total[i] -= inside.total[i];
+        }
+        outside.count -= inside.count;
+        const double score = inside.score() + outside.score();
+        if (score > bestScore) {
+            bestScore = score;
+            best = {ch, inside.color(), outside.color()};
+        }
+    };
+    // Quarter splits. The other combinations are the same splits with the colours swapped.
+    static constexpr std::array<std::pair<char32_t, unsigned>, 7> kQuarters{
+        {{U'▀', 3}, {U'▌', 5}, {U'▘', 1}, {U'▝', 2}, {U'▖', 4}, {U'▗', 8}, {U'▚', 9}}};
+    for (const auto& [ch, mask] : kQuarters) {
+        Sum inside;
+        for (std::size_t i = 0; i < 4; ++i) {
+            if (mask >> i & 1u) {
+                inside.add(quarters[i]);
             }
         }
+        consider(ch, inside);
     }
-    return std::ranges::max_element(seen, {}, &std::pair<Rgb, int>::second)->first;
-}
-
-// A terminal cell can show two colours: keep the main one and the most common other one.
-MapCell MapView::blockCell(int col, int row) const {
-    const Rgb background = dominant(col, row, 0, 4);
-    std::array<Rgb, 4> quarters{};
-    for (int i = 0; i < 4; ++i) {
-        quarters[static_cast<std::size_t>(i)] = dominant(col, row, i, 1);
+    Sum left;
+    Sum bottom;
+    for (std::size_t i = 0; i < 7; ++i) {
+        left.add(columns[i]);
+        bottom.add(lines[i]);
+        consider(static_cast<char32_t>(U'▏' - i), left);
+        consider(static_cast<char32_t>(U'▁' + i), bottom);
     }
-    Rgb foreground = background;
-    std::ptrdiff_t most = 0;
-    for (const Rgb color : quarters) {
-        const auto count = std::ranges::count(quarters, color);
-        if (color != background && count > most) {
-            most = count;
-            foreground = color;
-        }
-    }
-    unsigned mask = 0;
-    for (unsigned i = 0; i < 4; ++i) {
-        if (foreground != background && quarters[i] == foreground) {
-            mask |= 1u << i;
-        }
-    }
-    return {kQuarters[mask], foreground, background};
+    return best;
 }
 
 void MapView::compose(int col0, int row0, int col1, int row1) {
     for (int row = std::max(0, row0); row < std::min(rows_, row1); ++row) {
         for (int col = std::max(0, col0); col < std::min(cols_, col1); ++col) {
-            int level = kNoStroke;
-            for (int y = 0; y < 4; ++y) {
-                for (int x = 0; x < 2; ++x) {
-                    level = std::max(level, levelAt(col * 2 + x, row * 4 + y));
-                }
-            }
-            MapCell& cell = cells_[static_cast<std::size_t>(row * cols_ + col)];
-            if (level == kNoStroke) {
-                cell = blockCell(col, row);
-                continue;
-            }
-            unsigned quarters = 0;
-            for (int y = 0; y < 4; ++y) {
-                for (int x = 0; x < 2; ++x) {
-                    if (levelAt(col * 2 + x, row * 4 + y) == level) {
-                        quarters |= 1u << (y / 2 * 2 + x);
-                    }
-                }
-            }
-            // Small streets stay close to the colour around them, so shops and main roads stand out.
-            const Rgb under = dominant(col, row, 0, 4);
-            const bool inCity = under == kCity || under == kHouse;
-            const Rgb color = level == kMinorRoad && !inCity ? kCampusLane : kStrokeColor[static_cast<std::size_t>(level)];
-            cell = {kQuarters[quarters], color, under};
+            cells_[static_cast<std::size_t>(row * cols_ + col)] = bestCell(col, row);
         }
     }
 }

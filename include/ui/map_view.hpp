@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-// Terminal map renderer: OpenStreetMap shapes -> flat colours and strokes -> Unicode blocks.
+// Terminal map renderer: OpenStreetMap shapes -> fine colour samples -> best matching Unicode blocks.
 // Map data (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
 
 namespace cpl::food::ui {
@@ -73,12 +73,8 @@ private:
 
     Dot project(Geo at) const;
     void fill(const MapFeature& feature, Rgb color);
-    void stroke(const std::vector<Geo>& path, int level, double meters);
-    void thinLine(const std::vector<Geo>& path);
-    void mark(double x, double y, int level);
-    int levelAt(int x, int y) const { return dots_[static_cast<std::size_t>(y * width_ + x)]; }
-    Rgb dominant(int col, int row, int firstQuarter, int count) const;
-    MapCell blockCell(int col, int row) const;
+    void stroke(const std::vector<Geo>& path, double meters, Rgb color, std::optional<Rgb> offCityColor = {});
+    MapCell bestCell(int col, int row) const;
     void compose(int col0, int row0, int col1, int row1);
 
     int cols_;
@@ -87,8 +83,7 @@ private:
     int height_;
     Geo center_;
     double metersPerDot_;
-    std::vector<Rgb> colors_;
-    std::vector<int> dots_;
+    std::vector<Rgb> colors_; // kSub x kSub samples per dot
     std::vector<MapCell> cells_;
 };
 

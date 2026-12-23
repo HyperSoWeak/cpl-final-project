@@ -139,6 +139,27 @@ TEST_F(MapTest, DriverWatchesTheRideBeforeHandingOver) {
     EXPECT_EQ(orders[0].status, OrderStatus::Completed);
 }
 
+TEST(MapViewTest, SlantedEdgesAreSmoothAndPlainAreasStayPlain) {
+    const std::vector<ui::MapFeature> map{{"major", "-", {{{25.0150, 121.5330}, {25.0230, 121.5420}}}}};
+    const ui::MapView view(map, 40, 20, {25.0190, 121.5375}, 4.8);
+    const ui::Rgb ground = view.cell(39, 10).bg;
+    const ui::Rgb road = view.cell(20, 10).bg;
+    EXPECT_NE(ground, road);
+    int plain = 0;
+    int blended = 0;
+    for (int row = 0; row < view.rows(); ++row) {
+        for (int col = 0; col < view.cols(); ++col) {
+            const auto& cell = view.cell(col, row);
+            plain += cell.fg == ground && cell.bg == ground;
+            for (const ui::Rgb color : {cell.fg, cell.bg}) {
+                blended += color.r > ground.r && color.r < road.r;
+            }
+        }
+    }
+    EXPECT_GT(plain, view.cols() * view.rows() / 2);
+    EXPECT_GT(blended, 10);
+}
+
 TEST(MapFileTest, DamagedMapIsIgnored) {
     const auto path = std::filesystem::path(::testing::TempDir()) / "damaged_map.txt";
     for (const std::string content : {"", "# header\nminor - 1 3 25.0 121.5 25.1", "# header\ncampus - 1 x"}) {
