@@ -51,13 +51,13 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxRow(std::string(ansi::kBold) + ansi::kPrice + "  快速體驗 4 步驟：" + ansi::kReset,
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow("  " + std::string(ansi::kAccent) + "Step 1" + ansi::kReset + "  主選單按 " + ansi::kBold + "1" + ansi::kReset +
-                            " 進買家端 → 輸入 " + ansi::kPrice + "a 1 2 少冰" + ansi::kReset + " → 輸入 " + ansi::kPrice + "c" + ansi::kReset + " 結帳 → " + ansi::kPrice + "q" + ansi::kReset + " 返回",
+                            " → 選店家編號 → 輸入 " + ansi::kPrice + "a 1 2 少冰" + ansi::kReset + " → " + ansi::kPrice + "c" + ansi::kReset + " 結帳並選送達地點 → " + ansi::kPrice + "q" + ansi::kReset + " 返回",
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow("  " + std::string(ansi::kPrice) + "Step 2" + ansi::kReset + "  主選單按 " + ansi::kBold + "2" + ansi::kReset +
-                            " 進賣家端 → 輸入 " + ansi::kPrice + "y 1" + ansi::kReset + " 接單（1-5 秒自動備餐完成）→ " + ansi::kPrice + "q" + ansi::kReset + " 返回",
+                            " → 按 " + ansi::kPrice + "2" + ansi::kReset + " 看預設店家 → 輸入 " + ansi::kPrice + "y 1" + ansi::kReset + " 接單（1-5 秒自動備餐完成）→ " + ansi::kPrice + "q" + ansi::kReset + " 返回",
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow("  " + std::string(ansi::kGreen) + "Step 3" + ansi::kReset + "  主選單按 " + ansi::kBold + "3" + ansi::kReset +
-                            " 進外送員 → 輸入 " + ansi::kPrice + "a 1" + ansi::kReset + " 接單 → 連輸三次 " + ansi::kPrice + "n 1" + ansi::kReset + " 送到客戶手上！",
+                            " 進外送員 → 輸入 " + ansi::kPrice + "a 1" + ansi::kReset + " 接單 → 連輸三次 " + ansi::kPrice + "n 1" + ansi::kReset + "，看外送員跑地圖送達！",
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow("  " + std::string(ansi::kSnowIce) + "Step 4" + ansi::kReset + "  滿 " + ansi::kPrice +
                             "$250" + ansi::kReset +
@@ -85,7 +85,8 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxRow(cmdLine("z", "z", "切換菜單排序（預設 → 價格低→高 → 高→低 → 名稱）"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxRow(cmdLine("p 目標金額", "p (或 p 300)", "顯示差多少免運（預設 $250），推薦最多 3 項湊單"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxRow(cmdLine("s / v / g", "s 2 / g", "s 切換店家｜v 收藏｜g 隨機抽店與餐點 x1 入車"), innerW, ansi::kBorderAccent) << '\n';
-            frame << boxRow(cmdLine("c", "c", "送出訂單結帳（建立後可切到賣家端 [2] 接單）"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("地圖上", "z / dd / n / +", "z 放大｜w a s d 移動｜n 下一區｜+ - 大小｜l 清單"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("c", "c", "結帳：選常用地點或按 m 在地圖上選，再送出訂單"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
         } else if (page == 2) {
             frame << boxTop(std::string(ansi::kBadgeAmber) + ansi::kBold + " GUIDE 3 " + ansi::kReset +
@@ -104,7 +105,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxRow(cmdLine("m 編號", "m 1", "編輯商品屬性：分類、素食(y/n)、辣度與過敏原"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("u / x 編號", "u 1 / x 1", "u 切換上架／下架｜x 永久刪除商品"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("p 百分比", "p 10 / p -10", "全店批次調價（+10% 漲價、-10% 折扣）"), innerW, ansi::kBorderAmber) << '\n';
-            frame << boxRow(cmdLine("t / w / s / o", "o", "t 開關店｜w 改店資訊｜s 切分店｜o 切自己/預設店家"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("t / w / s / o", "o", "t 開關店｜w 改店資訊與地圖位置｜s 切分店｜o 切自己/預設店家"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxBottom(innerW, ansi::kBorderAmber) << "\n\n";
         } else {
             frame << boxTop(std::string(ansi::kBadgeGreen) + ansi::kBold + " GUIDE 4 " + ansi::kReset +
@@ -123,7 +124,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(cmdLine("a 編號", "a 1", "從左側「待接訂單池」接取訂單（防重複接單）"), innerW, ansi::kBorderCart) << '\n';
-            frame << boxRow(cmdLine("n 單號", "n 1", "★ 推薦！自動推進到下一步（取餐 → 配送 → 送達）"), innerW, ansi::kBorderCart) << '\n';
+            frame << boxRow(cmdLine("n 單號", "n 1", "★ 推薦！自動推進到下一步（配送時會播放地圖動畫）"), innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(cmdLine("p / g / d", "p 1", "手動指定狀態：p 已取餐｜g 配送中｜d 已送達"), innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(cmdLine("x 單號", "x 1", "取餐前棄單（將訂單退回待接池；取餐後不可棄單）"), innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(cmdLine("i 單號", "i 1", "查看店家名稱、取餐地址、餐點與預估外送費"), innerW, ansi::kBorderCart) << '\n';

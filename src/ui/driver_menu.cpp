@@ -3,6 +3,7 @@
 #include "domain/driver.hpp"
 #include "text.hpp"
 #include "ui/detail.hpp"
+#include "ui/map.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -349,6 +350,7 @@ bool runDriverMenu(std::istream& input, std::ostream& output,
                          deliveryStatusLabel(mutDelivery->deliveryStatus) +
                          "｜外送費：" + formatMoney(calculateDeliveryFee(*mutOrder)) +
                          "\n店家：" + shopName + (shopAddr.empty() ? "" : ("（" + shopAddr + "）")) +
+                         (mutOrder->destination.empty() ? "" : "\n送到：" + mutOrder->destination) +
                          "\n餐點：" + summarizeOrderItems(*mutOrder);
                 statusKind = StatusKind::Info;
                 continue;
@@ -397,7 +399,14 @@ bool runDriverMenu(std::istream& input, std::ostream& output,
             if (targetStatus == DeliveryStatus::PickedUp) {
                 status = "訂單 " + orderId + " 已取餐！輸入 g 或 n 開始配送";
             } else if (targetStatus == DeliveryStatus::Delivering) {
-                status = "訂單 " + orderId + " 配送中！送達後輸入 d 或 n 完成任務";
+                const auto shop = std::ranges::find(shops, mutOrder->shopId, &Shop::shopId);
+                if (shop != shops.end() && isOnMap(shop->lat, shop->lng) &&
+                    isOnMap(mutOrder->destinationLat, mutOrder->destinationLng)) {
+                    playDelivery(input, output, *shop, *mutOrder);
+                    status = "訂單 " + orderId + " 配送中，已經到「" + mutOrder->destination + "」！輸入 d 或 n 完成任務";
+                } else {
+                    status = "訂單 " + orderId + " 配送中！送達後輸入 d 或 n 完成任務";
+                }
             } else {
                 status = "訂單 " + orderId + " 已送達完成！外送費 " +
                          formatMoney(calculateDeliveryFee(*mutOrder)) + " 已入帳";

@@ -2,6 +2,7 @@
 
 #include "storage/catalog.hpp"
 #include "storage/storage.hpp"
+#include "ui/map.hpp"
 #include "ui/menu.hpp"
 
 #include <algorithm>
@@ -56,6 +57,15 @@ bool loadApplication(const Storage& storage, const StoragePaths& paths,
     state.defaultShopIds.reserve(seedShopList.size());
     for (const auto& seedShop : seedShopList) {
         state.defaultShopIds.push_back(seedShop.shopId);
+    }
+
+    // Saves from before the map have no coordinates.
+    for (auto& shop : state.shops) {
+        const auto seed = std::ranges::find(seedShopList, shop.name, &Shop::name);
+        if (shop.lat == 0 && shop.lng == 0 && seed != seedShopList.end()) {
+            shop.lat = seed->lat;
+            shop.lng = seed->lng;
+        }
     }
 
     if (seedShops || seedProducts || !legacyShops.empty() || !legacyProducts.empty()) {
@@ -115,6 +125,8 @@ int runApplication(std::istream& input, std::ostream& output, std::ostream& erro
         errors << "載入資料失敗：" << error << '\n';
         return 1;
     }
+
+    ui::setMapFile(findRawDataFile("ntu_map.txt", executablePath));
 
     const auto saveChanges = [&](std::string& saveError) {
         return storage.saveUsers(state.users, saveError) &&

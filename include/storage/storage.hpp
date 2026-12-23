@@ -18,7 +18,7 @@
 //    範例：U0001|alice|1234|Buyer
 //
 // 2. data/shops.txt:
-//    shopId|sellerId|name|address|isOpen[|category]
+//    shopId|sellerId|name|address|isOpen[|category[|lat|lng]]
 //    範例：S0001|U0002|台大公館牛肉麵|台北市大安區羅斯福路四段1號|1
 //
 // 3. data/products.txt:
@@ -26,7 +26,7 @@
 //    範例：P0001|S0001|紅燒牛肉麵|150|1
 //
 // 4. data/orders.txt（同時保存 Order 與對應的 Delivery 狀態）：
-//    orderId|buyerId|shopId|totalPrice|status|createdAt|deliveryId|driverId|deliveryStatus|itemsEncoded
+//    orderId|buyerId|shopId|totalPrice|status|createdAt|deliveryId|driverId|deliveryStatus|itemsEncoded[|destination|lat|lng]
 //    - itemsEncoded 格式：多筆商品以 ';' 分隔；單筆商品內部以 '^' 分隔：
 //      productId^productName^quantity^unitPrice^note
 //    範例：O0001|U0001|S0001|300|PendingSeller|2026-12-07 21:00|D0001||Assigned|P0001^紅燒牛肉麵^2^150^加辣

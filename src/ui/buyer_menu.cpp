@@ -4,10 +4,12 @@
 #include "domain/driver.hpp"
 #include "text.hpp"
 #include "ui/detail.hpp"
+#include "ui/map.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <random>
 #include <sstream>
 
 namespace cpl::food {
@@ -376,6 +378,8 @@ bool runShopSelector(std::istream& input, std::ostream& output,
                           ? ("請先選擇店家編號（1-" + std::to_string(openShops.size()) + "）進入菜單，或按 Enter 返回主選單。")
                           : ("請輸入店家編號（1-" + std::to_string(openShops.size()) + "），或按 Enter 返回。");
     StatusKind msgKind = StatusKind::Info;
+    const bool hasMap = std::ranges::any_of(openShops, [](const Shop& s) { return isOnMap(s.lat, s.lng); });
+    bool showMap = hasMap;
 
     while (true) {
         std::ostringstream frame;
@@ -409,22 +413,32 @@ bool runShopSelector(std::istream& input, std::ostream& output,
         frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
         frame << renderStatusBox(msg, msgKind);
         frame << " " << keycap("1-" + std::to_string(openShops.size()), "選擇店家")
+              << (hasMap ? keycap("l", "看地圖") : "")
               << keycap("Enter", initialPick ? "返回主選單" : "返回菜單") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        {
-            std::lock_guard<std::mutex> ioLock(consoleMutex());
-            output << frame.str() << std::flush;
-        }
-
         std::string line;
-        {
+        if (showMap) {
+            line = browseShopMap(input, output, initialPick ? "想吃哪一家？輸入店家編號" : "換哪一家？輸入店家編號",
+                                 openShops, prefs.favoriteShopIds, msgKind == StatusKind::Error ? msg : "");
+            if (!input) {
+                return false;
+            }
+        } else {
+            {
+                std::lock_guard<std::mutex> ioLock(consoleMutex());
+                output << frame.str() << std::flush;
+            }
             ScopedSnowAnimator animator(output, kTotalW, false);
             if (!std::getline(input, line)) {
                 return false;
             }
         }
         line = trim(stripCr(line));
+        if (hasMap && toLowerAscii(line) == "l") {
+            showMap = !showMap;
+            continue;
+        }
         if (line.empty() || line == "b" || line == "q") {
             if (!initialPick) {
                 outStatus = "已返回「" + openShops[currentIdx].name + "」";
@@ -914,6 +928,21 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            const bool askDestination = mapReady();
+            MapSpot destination;
+            if (askDestination) {
+                const auto last = std::find_if(orders.rbegin(), orders.rend(), [&](const Order& o) {
+                    return o.buyerId == currentUser.userId && isOnMap(o.destinationLat, o.destinationLng);
+                });
+                const MapSpot previous = last == orders.rend()
+                                             ? MapSpot{}
+                                             : MapSpot{last->destination, last->destinationLat, last->destinationLng};
+                if (!chooseDestination(input, output, currentShop, previous, destination)) {
+                    status = "已取消結帳，購物車還在";
+                    statusKind = StatusKind::Info;
+                    continue;
+                }
+            }
             std::vector<Order> createdOrders;
             std::string errMsg;
             bool checkoutFailed = false;
@@ -924,6 +953,11 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                     break;
                 }
                 changed = true;
+                if (askDestination) {
+                    orders.back().destination = destination.name;
+                    orders.back().destinationLat = destination.lat;
+                    orders.back().destinationLng = destination.lng;
+                }
                 createdOrders.push_back(std::move(createdOrder));
             }
             for (auto it = cartsByShop.begin(); it != cartsByShop.end();) {
@@ -958,11 +992,14 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
             if (createdOrders.size() == 1) {
                 status = "訂單 " + orderIdList + " 已送出！餐點 " + formatMoney(totalMeal) +
                          " ＋ 外送費 " + feeLabel + " ＝ 總計 " + formatMoney(grandTotal) +
+                         (askDestination ? ("\n送到：" + destination.name) : "") +
                          "（按 q 回主選單 → 按 2 進賣家端接單）";
             } else {
                 status = "已送出 " + std::to_string(createdOrders.size()) + " 筆訂單（" + orderIdList +
                          "）！餐點 " + formatMoney(totalMeal) + " ＋ 外送費 " + feeLabel +
-                         " ＝ 總計 " + formatMoney(grandTotal) + "（按 q 回主選單 → 按 2 進賣家端接單）";
+                         " ＝ 總計 " + formatMoney(grandTotal) +
+                         (askDestination ? ("\n送到：" + destination.name) : "") +
+                         "（按 q 回主選單 → 按 2 進賣家端接單）";
             }
             if (checkoutFailed) {
                 status += "\n部分店家結帳失敗：" + errMsg;

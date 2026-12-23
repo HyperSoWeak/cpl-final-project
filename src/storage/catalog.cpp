@@ -17,6 +17,13 @@ using text::stripCr;
 using text::toLowerAscii;
 using text::trim;
 
+// Blank or invalid coordinates leave the shop without a place on the map.
+double parseCoordinate(const std::string& text) {
+    std::istringstream in(text);
+    double value = 0;
+    return in >> value ? value : 0;
+}
+
 std::vector<std::string> splitCsvLine(const std::string& raw) {
     const std::string line = stripCr(raw);
     std::vector<std::string> fields;
@@ -40,30 +47,6 @@ std::vector<std::string> splitCsvLine(const std::string& raw) {
     }
     fields.push_back(field);
     return fields;
-}
-
-std::filesystem::path findRawDataFile(const std::string& filename,
-                                      const std::filesystem::path& exePath = {}) {
-    std::vector<std::filesystem::path> candidates = {
-        std::filesystem::path("data") / "raw" / filename,
-        std::filesystem::path("..") / "data" / "raw" / filename,
-        std::filesystem::path("..") / ".." / "data" / "raw" / filename,
-    };
-    if (!exePath.empty()) {
-        const std::filesystem::path exeDir = exePath.parent_path();
-        if (!exeDir.empty()) {
-            candidates.push_back(exeDir / "data" / "raw" / filename);
-            candidates.push_back(exeDir / ".." / "data" / "raw" / filename);
-            candidates.push_back(exeDir / ".." / ".." / "data" / "raw" / filename);
-        }
-    }
-    for (const auto& candidate : candidates) {
-        std::error_code ec;
-        if (std::filesystem::exists(candidate, ec) && !ec) {
-            return candidate;
-        }
-    }
-    return {};
 }
 
 void populateFallbackCatalog(std::vector<Shop>& outShops, std::vector<Product>& outProducts) {
@@ -101,6 +84,30 @@ void populateFallbackCatalog(std::vector<Shop>& outShops, std::vector<Product>& 
 }
 
 } // namespace
+
+std::filesystem::path findRawDataFile(const std::string& filename,
+                                      const std::filesystem::path& exePath) {
+    std::vector<std::filesystem::path> candidates = {
+        std::filesystem::path("data") / "raw" / filename,
+        std::filesystem::path("..") / "data" / "raw" / filename,
+        std::filesystem::path("..") / ".." / "data" / "raw" / filename,
+    };
+    if (!exePath.empty()) {
+        const std::filesystem::path exeDir = exePath.parent_path();
+        if (!exeDir.empty()) {
+            candidates.push_back(exeDir / "data" / "raw" / filename);
+            candidates.push_back(exeDir / ".." / "data" / "raw" / filename);
+            candidates.push_back(exeDir / ".." / ".." / "data" / "raw" / filename);
+        }
+    }
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (std::filesystem::exists(candidate, ec) && !ec) {
+            return candidate;
+        }
+    }
+    return {};
+}
 
 void loadSeedCatalog(std::vector<Shop>& outShops,
                      std::vector<Product>& outProducts,
@@ -145,7 +152,8 @@ void loadSeedCatalog(std::vector<Shop>& outShops,
         const std::string name = trim(cols[0]);
         const std::string address = trim(cols[1]);
         const std::string category = trim(cols[4]);
-        outShops.push_back(Shop{shopId, "U0002", name, address, true, category});
+        outShops.push_back(Shop{shopId, "U0002", name, address, true, category,
+                                parseCoordinate(trim(cols[2])), parseCoordinate(trim(cols[3]))});
         nameToShopId[name] = shopId;
     }
 
