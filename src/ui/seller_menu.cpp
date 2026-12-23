@@ -452,13 +452,13 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
                          const std::set<std::string>& reservedIds,
                          bool isFirstShop = true) {
     const std::string promptText = isFirstShop
-                                       ? "此賣家帳號尚未建立店家，請先填寫店家資訊（直接按 Enter 可取消）。"
-                                       : "新增分店：請填寫新分店資訊（直接按 Enter 可取消）。";
+                                       ? "此賣家帳號尚未建立店家，請先填寫店家資訊（按 Enter 或 q 取消）。"
+                                       : "新增分店：請填寫新分店資訊（按 Enter 或 q 取消）。";
     output << renderBanner(isFirstShop ? "建立新店家" : "開設新分店", currentUser.username)
               << renderStatusBox(promptText, StatusKind::Info)
               << std::flush;
     const std::string name = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 店家名稱: " + ansi::kReset);
-    if (name.empty()) {
+    if (name.empty() || toLowerAscii(name) == "q") {
         return false;
     }
     std::string address = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 店家地址: " + ansi::kReset);

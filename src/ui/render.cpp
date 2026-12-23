@@ -162,7 +162,9 @@ void ScopedSnowAnimator::run() {
         }
         const int t = advanceSnowTick();
         std::ostringstream patch;
-        patch << "\x1b[?25l\x1b[s"
+        // ESC 7 / ESC 8 save and restore the cursor everywhere. CSI s / CSI u are missing in some terminals,
+        // which would leave the cursor in the snow while the user is typing.
+        patch << "\x1b[?25l\x1b" "7"
               << "\x1b[1;1H" << renderSnowSkyRow(0, width_, t, activeMode)
               << "\x1b[2;1H" << renderSnowSkyRow(1, width_, t, activeMode)
               << "\x1b[4;1H" << renderChristmasLightsRow(width_, t);
@@ -176,7 +178,7 @@ void ScopedSnowAnimator::run() {
                   << "\x1b[18;59H" << ansi::kXmasGreen << "/" << o1 << "o" << ansi::kXmasGreen << "\\" << ansi::kReset
                   << "\x1b[19;58H" << ansi::kXmasGreen << "/" << o2 << "*" << ansi::kXmasGreen << "+" << o1 << "o" << ansi::kXmasGreen << "\\" << ansi::kReset;
         }
-        patch << "\x1b[u\x1b[?25h";
+        patch << "\x1b" "8\x1b[?25h";
         lock.unlock();
         {
             std::lock_guard<std::mutex> ioLock(consoleMutex());

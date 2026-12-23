@@ -81,7 +81,7 @@ ctest --test-dir build --output-on-failure
 - `data/raw/ntu_map.txt` 是 OpenStreetMap 的道路、建築、綠地與水域座標，程式執行時不連網。
 - `src/ui/map_view.cpp` 把座標投影成平面，先畫成每格 8×16 個取樣點的細圖，再替每個終端機字元挑出最接近的方塊字元（`▛▚▄`、`▎▃` 等）和兩種顏色。顏色取該區取樣點的平均，所以斜線邊緣是平滑的（anti-aliasing）。小巷的顏色接近底色，才不會搶走店家和大路的焦點。
 - 外送路線用 Dijkstra 在街道網路上計算。
-- `src/ui/map.cpp` 是選店、選地點與外送動畫的畫面。預設畫面需要 120 × 30 的視窗，按 `-` 可縮成 94 × 28。
+- `src/ui/map.cpp` 是選店、選地點與外送動畫的畫面。預設畫面需要 120 × 30 的視窗，按 `-` 可縮成 94 × 28。整個程式建議用 120 × 35 以上，其他選單比較高，視窗太矮時上方會被切掉。
 - 舊的 `data/*.txt` 仍可讀取，但會保留舊的店家。想看新的 15 家店，請先刪除 `data/*.txt`。
 
 地圖資料 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，採用 ODbL 1.0 授權。

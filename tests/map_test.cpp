@@ -108,6 +108,20 @@ TEST_F(MapTest, SellerPlacesNewShopOnTheMap) {
     EXPECT_FALSE(shops[0].address.empty());
 }
 
+TEST_F(MapTest, QuitKeyCancelsNewShopInsteadOfNamingIt) {
+    User seller{"U0002", "seller", "1234", Role::Seller};
+    std::vector<Shop> shops;
+    std::vector<Product> products;
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    std::istringstream input("1\nq\nq\n");
+    std::ostringstream output;
+
+    runSellerMenu(input, output, seller, shops, products, orders, deliveries);
+
+    EXPECT_TRUE(shops.empty());
+}
+
 TEST_F(MapTest, SellerCanSkipThePlaceAndEndOfInputStopsEveryStep) {
     User seller{"U0002", "seller", "1234", Role::Seller};
     for (const std::string steps : {"b\nq\n", "", "B2\n", "B2\nC2\n", "B2\nC2\ny"}) {
