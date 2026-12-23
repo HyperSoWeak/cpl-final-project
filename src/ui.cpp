@@ -11,7 +11,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -290,54 +289,8 @@ constexpr int kLeftW          = 50;
 constexpr int kRightW         = 38;
 constexpr int kGap            = 2;
 constexpr int kTotalW         = (kLeftW + 2) + kGap + (kRightW + 2);
-constexpr int kMinCols        = 80;
-constexpr int kMinRows        = 22;
 constexpr int kMaxQty         = 99;
 constexpr int kMaxFilterWidth = 16;
-
-// Pure C++ standard-library viewport size helper (no OS APIs).
-// Reads COLUMNS / LINES environment variables when provided by the shell;
-// defaults to the standard full dashboard size otherwise.
-struct TerminalSize {
-    int cols = kTotalW;
-    int rows = 28;
-};
-
-int readEnvPositiveInt(const char* name, int fallback) {
-    const char* raw = std::getenv(name);
-    if (raw == nullptr || *raw == '\0') {
-        return fallback;
-    }
-    int val = 0;
-    if (!parseInt(raw, val) || val <= 0) {
-        return fallback;
-    }
-    return val;
-}
-
-TerminalSize detectTerminalSize() {
-    return TerminalSize{
-        readEnvPositiveInt("COLUMNS", kTotalW),
-        readEnvPositiveInt("LINES", 28)
-    };
-}
-
-bool isTerminalTooSmall(const TerminalSize& sz) {
-    return sz.cols < kMinCols || sz.rows < kMinRows;
-}
-
-// Alternate screen buffer guard (btop-style full-viewport mode, pure ANSI).
-class ScopedAltScreen {
-public:
-    ScopedAltScreen() {
-        std::cout << "\x1b[?1049h\x1b[2J\x1b[H" << std::flush;
-    }
-    ~ScopedAltScreen() {
-        std::cout << "\x1b[?1049l" << std::flush;
-    }
-    ScopedAltScreen(const ScopedAltScreen&) = delete;
-    ScopedAltScreen& operator=(const ScopedAltScreen&) = delete;
-};
 
 int previewCartDeliveryFee(const Cart& cart) {
     if (cart.empty()) {
@@ -3087,41 +3040,10 @@ bool runMainMenu(std::vector<User>& users,
         runBuyerMenu(activeBuyer, prefs, shops, products, orders, deliveries);
     };
 
-    ScopedAltScreen altScreen;
-
     std::string status = "❄ 第一次使用？輸入 h 看完整教學！快速體驗：1 買家下單 → 2 賣家接單 → 3 外送員送達";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
-        const TerminalSize termSize = detectTerminalSize();
-        if (isTerminalTooSmall(termSize)) {
-            std::ostringstream warn;
-            const int boxW = std::max(28, std::min(56, termSize.cols - 4));
-            warn << ansi::kClear << '\n'
-                 << boxTop(std::string(ansi::kBadgeRed) + ansi::kBold + " 視窗太小 " + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
-                 << boxRow(std::string(ansi::kRed) + ansi::kBold + "版面太小，無法顯示完整介面" + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
-                 << boxRow(std::string(ansi::kMuted) + "目前視窗：" + std::to_string(termSize.cols) + "x" +
-                           std::to_string(termSize.rows) + "（最小需求 " + std::to_string(kMinCols) + "x" +
-                           std::to_string(kMinRows) + "）" + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
-                 << boxRow(std::string(ansi::kText) + "請放大終端機視窗後按 Enter 重試" + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
-                 << boxBottom(boxW, ansi::kBorderAccent) << "\n\n"
-                 << " " << keycap("Enter", "重新整理") << keycap("q", "離開") << "\n"
-                 << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
-            {
-                std::lock_guard<std::mutex> ioLock(consoleMutex());
-                std::cout << warn.str() << std::flush;
-            }
-            std::string line;
-            if (!std::getline(std::cin, line)) {
-                break;
-            }
-            const std::string c = toLowerAscii(trim(stripCr(line)));
-            if (c == "q" || c == "quit") {
-                break;
-            }
-            continue;
-        }
-
         {
             std::lock_guard<std::mutex> ioLock(consoleMutex());
             std::cout << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
