@@ -180,6 +180,29 @@ std::string buildMainMenuScreen(const User& activeBuyer,
                            (waitingDriverOrders > 0 ? ansi::kGreen : ansi::kMuted) + ansi::kBold +
                            std::to_string(waitingDriverOrders) + " 筆" + ansi::kReset,
                            kRightW, ansi::kBorderCart));
+    std::vector<const Shop*> sellerOwned;
+    std::size_t sellerOpenCount = 0;
+    for (const auto& s : shops) {
+        if (s.sellerId == activeSeller.userId) {
+            sellerOwned.push_back(&s);
+            if (s.isOpen) ++sellerOpenCount;
+        }
+    }
+    std::string sellerPreview;
+    if (sellerOwned.empty()) {
+        sellerPreview = "尚未建立";
+    } else if (sellerOwned.size() == 1) {
+        sellerPreview = sellerOwned[0]->name;
+    } else {
+        sellerPreview = sellerOwned[0]->name + " 等" + std::to_string(sellerOwned.size()) + "家";
+    }
+
+    right.push_back(boxRow(std::string(ansi::kMuted) + "我的分店      " + ansi::kReset +
+                           ansi::kPrice + ansi::kBold + std::to_string(sellerOwned.size()) +
+                           ansi::kMuted + " 間（營業 " + std::to_string(sellerOpenCount) + "）" + ansi::kReset,
+                           kRightW, ansi::kBorderCart));
+    right.push_back(boxRow(std::string(ansi::kMuted) + "  ↳ " + sellerPreview + ansi::kReset,
+                           kRightW, ansi::kBorderCart));
     right.push_back(boxRow(std::string(ansi::kMuted) + "聖誕雪景      " + ansi::kReset +
                            ansi::kSnowIce + ansi::kBold + snowModeLabel(currentSnowMode()) + ansi::kReset,
                            kRightW, ansi::kBorderCart));

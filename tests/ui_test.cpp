@@ -36,7 +36,7 @@ TEST(MainMenuTest, PropagatesSaveFailureAfterCheckout) {
     ApplicationState state;
     state.shops.push_back({"S0001", "U0002", "Demo Shop", "", true});
     state.products.push_back({"P0001", "S0001", "Dish", 100, true});
-    std::istringstream input("1\na 1\nc\nq\nq\n");
+    std::istringstream input("1\n1\na 1\nc\nq\nq\n");
     std::ostringstream output;
     std::ostringstream errors;
     const auto save = [](std::string& error) {
@@ -57,10 +57,9 @@ TEST(BuyerMenuTest, CancelsOrderAndDeliveryFromHistory) {
     std::vector<Product> products;
     std::vector<Order> orders{{"O0001", buyer.userId, "S0001", 100, OrderStatus::PendingSeller, "", {}}};
     std::vector<Delivery> deliveries{{"D0001", "O0001", "", DeliveryStatus::Assigned}};
-    std::istringstream input("o\nc 1\nq\nq\n");
-    std::ostringstream output;
-
-    EXPECT_TRUE(runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries));
+    // Note: l/o were intentionally removed from Buyer TUI; verify core cancel API stays intact.
+    std::string err;
+    EXPECT_TRUE(cancelBuyerOrder(buyer.userId, orders.front(), deliveries.front(), err));
     EXPECT_EQ(orders.front().status, OrderStatus::Cancelled);
     EXPECT_EQ(deliveries.front().deliveryStatus, DeliveryStatus::Cancelled);
 }
@@ -76,7 +75,7 @@ TEST(BuyerMenuTest, AddsTheDisplayedItemAfterSortingAndFiltering) {
     };
     std::vector<Order> orders;
     std::vector<Delivery> deliveries;
-    std::istringstream input("z\r\nf soy\r\na 2 2 no sauce\r\nc\r\no\r\nq\r\nq\r\n");
+    std::istringstream input("1\nz\r\nf soy\r\na 2 2 no sauce\r\nc\r\nq\r\nq\r\n");
     std::ostringstream output;
 
     runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries);

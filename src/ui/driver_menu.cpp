@@ -103,12 +103,12 @@ std::string buildDriverScreen(const User& currentUser,
     }
 
     left.push_back(boxRow("", kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kGreen) + "接單流程：" + ansi::kText + "a 1" +
-                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 每次推進一步，三次送達" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kGreen) + "操作：" + ansi::kText + "a 1" +
+                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 下一步（取餐→配送→送達）" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kGreen) + "其他操作：" + ansi::kText + "x 1" +
-                          ansi::kMuted + " 取餐前棄單｜" + ansi::kText + "k" + ansi::kMuted + " 收益｜" +
-                          ansi::kText + "h" + ansi::kMuted + " 完整教學" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kGreen) + "其他：" + ansi::kText + "x 1" +
+                          ansi::kMuted + " 棄單｜" + ansi::kText + "i 1" + ansi::kMuted + " 詳情｜" +
+                          ansi::kText + "k" + ansi::kMuted + " 收益" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
 
     // Right Panel: Driver's Own Deliveries
@@ -187,16 +187,11 @@ std::string buildDriverScreen(const User& currentUser,
 
     frame << " "
           << keycap("a 1", "接單")
-          << keycap("n 1", "下一步(懶人)")
-          << keycap("p 1", "已取餐")
-          << keycap("g 1", "配送中")
-          << keycap("d 1", "已送達")
-          << keycap("x 1", "棄單") << "\n"
-          << " "
+          << keycap("n 1", "下一步")
+          << keycap("x 1", "棄單")
           << keycap("i 1", "詳情")
-          << keycap("z", "排序")
-          << keycap("f", activeOnly ? "全部紀錄" : "只看進行中")
-          << keycap("k", "收益報表")
+          << keycap("f", activeOnly ? "全部" : "進行中")
+          << keycap("k", "收益")
           << keycap("h", "教學")
           << keycap("q", "返回") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;

@@ -59,8 +59,9 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxRow("  " + std::string(ansi::kGreen) + "Step 3" + ansi::kReset + "  主選單按 " + ansi::kBold + "3" + ansi::kReset +
                             " 進外送員 → 輸入 " + ansi::kPrice + "a 1" + ansi::kReset + " 接單 → 連輸三次 " + ansi::kPrice + "n 1" + ansi::kReset + " 送到客戶手上！",
                             innerW, ansi::kBorderCart) << '\n';
-            frame << boxRow("  " + std::string(ansi::kSnowIce) + "Step 4" + ansi::kReset + "  回買家端按 " + ansi::kPrice + "o" + ansi::kReset +
-                            " 可看到進度條全滿「已完成」；重開程式資料也會自動保留！",
+            frame << boxRow("  " + std::string(ansi::kSnowIce) + "Step 4" + ansi::kReset + "  滿 " + ansi::kPrice +
+                            "$250" + ansi::kReset +
+                            " 自動免運費；重開程式資料也會自動保留！",
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxDivider(innerW, ansi::kBorderCart) << '\n';
             frame << boxRow(std::string(ansi::kMuted) + "  預設展示帳號：" + ansi::kText + "buyer / seller / driver" +
@@ -82,9 +83,8 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxRow(cmdLine("i 編號", "i 1", "查看餐點分類、素食／辣度標籤與過敏原資訊"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxRow(cmdLine("f 關鍵字", "f soy / f 素", "搜尋名稱、分類、素／辣或過敏原（單獨 f 清除）"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxRow(cmdLine("z", "z", "切換菜單排序（預設 → 價格低→高 → 高→低 → 名稱）"), innerW, ansi::kBorderAccent) << '\n';
-            frame << boxRow(cmdLine("p 目標金額", "p 200", "計算差多少達門檻，並推薦最多 3 項湊單餐點"), innerW, ansi::kBorderAccent) << '\n';
-            frame << boxRow(cmdLine("s / v / g / l", "s 2", "s 切換店家｜v 收藏｜g 隨機選店｜l 再點上次訂單"), innerW, ansi::kBorderAccent) << '\n';
-            frame << boxRow(cmdLine("o", "o", "查看訂單進度條、消費統計，可輸入 c <序號> 取消待確認單"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("p 目標金額", "p (或 p 300)", "顯示差多少免運（預設 $250），推薦最多 3 項湊單"), innerW, ansi::kBorderAccent) << '\n';
+            frame << boxRow(cmdLine("s / v / g", "s 2", "s 切換店家｜v 收藏｜g 隨機選店"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxRow(cmdLine("c", "c", "送出訂單結帳（建立後可切到賣家端 [2] 接單）"), innerW, ansi::kBorderAccent) << '\n';
             frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
         } else if (page == 2) {
