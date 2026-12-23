@@ -101,6 +101,40 @@ TEST(StorageFileTest, ReadsCatalogWithoutMetadata) {
     EXPECT_TRUE(products[0].allergens.empty());
 }
 
+TEST(StorageFileTest, KeepsMapLocationsAndReadsFilesFromBeforeTheMap) {
+    const auto paths = tempPaths();
+    const Storage storage(paths);
+    std::string err;
+    const std::vector<Shop> shops{{"S0001", "U0002", "Shop", "Address", true, "麵食", 25.013444, 121.53534}};
+    const std::vector<Order> orders{{"O0001", "U0001", "S0001", 100, OrderStatus::PendingSeller, "", {},
+                                     "總圖|側門", 25.01755, 121.5407}};
+    const std::vector<Delivery> deliveries{{"D0001", "O0001", "", DeliveryStatus::Assigned}};
+    ASSERT_TRUE(storage.saveShops(shops, err)) << err;
+    ASSERT_TRUE(storage.saveOrders(orders, deliveries, err)) << err;
+
+    std::vector<Shop> loadedShops;
+    std::vector<Order> loadedOrders;
+    std::vector<Delivery> loadedDeliveries;
+    ASSERT_TRUE(storage.loadShops(loadedShops, err)) << err;
+    ASSERT_TRUE(storage.loadOrders(loadedOrders, loadedDeliveries, err)) << err;
+    EXPECT_DOUBLE_EQ(loadedShops.at(0).lat, 25.013444);
+    EXPECT_DOUBLE_EQ(loadedShops.at(0).lng, 121.53534);
+    EXPECT_EQ(loadedOrders.at(0).destination, "總圖|側門");
+    EXPECT_DOUBLE_EQ(loadedOrders.at(0).destinationLng, 121.5407);
+
+    std::ofstream(paths.shopsFile) << "S0001|U0002|Shop|Address|1|麵食\n";
+    std::ofstream(paths.ordersFile) << "O0001|U0001|S0001|100|PendingSeller||D0001||Assigned|\n";
+    ASSERT_TRUE(storage.loadShops(loadedShops, err)) << err;
+    ASSERT_TRUE(storage.loadOrders(loadedOrders, loadedDeliveries, err)) << err;
+    EXPECT_EQ(loadedShops.at(0).lat, 0);
+    EXPECT_TRUE(loadedOrders.at(0).destination.empty());
+
+    for (const std::string lat : {"", "abc", "25.0x", "nan", "91"}) {
+        std::ofstream(paths.shopsFile) << "S0001|U0002|Shop|Address|1|麵食|" << lat << "|121.5\n";
+        EXPECT_FALSE(storage.loadShops(loadedShops, err)) << lat;
+    }
+}
+
 TEST(StorageFileTest, SaveOrdersRejectsDuplicateOrderIds) {
     const Storage storage(tempPaths());
     std::string err;

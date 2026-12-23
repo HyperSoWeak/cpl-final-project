@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -119,6 +120,16 @@ bool parseInt(const std::string& str, int& out) {
     const char* last = str.data() + str.size();
     const auto [ptr, ec] = std::from_chars(str.data(), last, out);
     return ec == std::errc{} && ptr == last;
+}
+
+// std::from_chars for double is still missing from some standard libraries.
+bool parseCoordinates(const std::string& latText, const std::string& lngText, double& lat, double& lng) {
+    const auto parse = [](const std::string& text, double limit, double& out) {
+        std::istringstream in(text);
+        return static_cast<bool>(in >> out) && in.peek() == std::istringstream::traits_type::eof() &&
+               out >= -limit && out <= limit;
+    };
+    return parse(latText, 90, lat) && parse(lngText, 180, lng);
 }
 
 bool validOrderAmounts(const Order& order) {
@@ -287,14 +298,15 @@ bool Storage::loadShops(std::vector<Shop>& outShops, std::string& errMsg,
     std::vector<Shop> shops;
     const bool ok = readLines(paths_.shopsFile, errMsg, [&](const std::vector<std::string>& f) {
         Shop s;
-        if ((f.size() != 5 && f.size() != 6) || !parseBool(f[4], s.isOpen)) {
+        if ((f.size() != 5 && f.size() != 6 && f.size() != 8) || !parseBool(f[4], s.isOpen) ||
+            (f.size() == 8 && !parseCoordinates(f[6], f[7], s.lat, s.lng))) {
             return false;
         }
         s.shopId = unescape(f[0]);
         s.sellerId = unescape(f[1]);
         s.name = unescape(f[2]);
         s.address = unescape(f[3]);
-        if (f.size() == 6) {
+        if (f.size() >= 6) {
             s.category = unescape(f[5]);
         } else if (legacyIds) {
             legacy.push_back(s.shopId);
@@ -313,7 +325,7 @@ bool Storage::saveShops(const std::vector<Shop>& shops, std::string& errMsg) con
     std::string content;
     for (const auto& s : shops) {
         content += join({escape(s.shopId), escape(s.sellerId), escape(s.name), escape(s.address),
-                         s.isOpen ? "1" : "0", escape(s.category)}, '|') + '\n';
+                         s.isOpen ? "1" : "0", escape(s.category), std::to_string(s.lat), std::to_string(s.lng)}, '|') + '\n';
     }
     return writeFile(paths_.shopsFile, content, errMsg);
 }
@@ -371,8 +383,9 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
     std::set<std::string> seenOrderIds;
     const bool ok = readLines(paths_.ordersFile, errMsg, [&](const std::vector<std::string>& f) {
         Order o;
-        if (f.size() != 10 || !parseInt(f[3], o.totalPrice) ||
-            !tryParseOrderStatus(f[4], o.status)) {
+        if ((f.size() != 10 && f.size() != 13) || !parseInt(f[3], o.totalPrice) ||
+            !tryParseOrderStatus(f[4], o.status) ||
+            (f.size() == 13 && !parseCoordinates(f[11], f[12], o.destinationLat, o.destinationLng))) {
             return false;
         }
         o.orderId = unescape(f[0]);
@@ -382,6 +395,9 @@ bool Storage::loadOrders(std::vector<Order>& outOrders, std::vector<Delivery>& o
         o.buyerId = unescape(f[1]);
         o.shopId = unescape(f[2]);
         o.createdAt = unescape(f[5]);
+        if (f.size() == 13) {
+            o.destination = unescape(f[10]);
+        }
         if (!f[9].empty()) {
             for (const auto& encoded : split(f[9], ';')) {
                 const auto part = split(encoded, '^');
@@ -463,7 +479,8 @@ bool Storage::saveOrders(const std::vector<Order>& orders, const std::vector<Del
         }
         content += join({escape(o.orderId), escape(o.buyerId), escape(o.shopId), std::to_string(o.totalPrice),
                          toString(o.status), escape(o.createdAt), deliveryId, driverId, deliveryStatus,
-                         join(items, ';')}, '|') + '\n';
+                         join(items, ';'), escape(o.destination), std::to_string(o.destinationLat),
+                         std::to_string(o.destinationLng)}, '|') + '\n';
     }
     if (matched != byOrder.size()) {
         errMsg = "有外送紀錄找不到對應的訂單";

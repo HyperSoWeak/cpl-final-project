@@ -62,6 +62,8 @@ struct Shop {
     std::string address;
     bool isOpen = true;   // true = 營業中（買家可瀏覽下單）；false = 休息中
     std::string category{};
+    double lat = 0; // 地圖座標；(0, 0) = 尚未標示位置
+    double lng = 0;
 };
 
 struct Product {
@@ -92,6 +94,9 @@ struct Order {
     OrderStatus status = OrderStatus::PendingSeller;
     std::string createdAt; // 簡化時間字串，例如 "2026-12-07 21:00"
     std::vector<OrderItem> items;
+    std::string destination{}; // 送達地點名稱；空字串 = 未指定
+    double destinationLat = 0;
+    double destinationLng = 0;
 };
 
 struct Delivery {

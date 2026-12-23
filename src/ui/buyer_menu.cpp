@@ -4,10 +4,12 @@
 #include "domain/driver.hpp"
 #include "text.hpp"
 #include "ui/detail.hpp"
+#include "ui/map.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <random>
 #include <sstream>
 
 namespace cpl::food {
@@ -321,6 +323,8 @@ bool runShopSelector(std::istream& input, std::ostream& output,
                           ? ("請先選擇店家編號（1-" + std::to_string(openShops.size()) + "）進入菜單，或按 Enter 返回主選單。")
                           : ("請輸入店家編號（1-" + std::to_string(openShops.size()) + "），或按 Enter 返回。");
     StatusKind msgKind = StatusKind::Info;
+    const bool hasMap = std::ranges::any_of(openShops, [](const Shop& s) { return isOnMap(s.lat, s.lng); });
+    bool showMap = hasMap;
 
     while (true) {
         std::ostringstream frame;
@@ -354,16 +358,26 @@ bool runShopSelector(std::istream& input, std::ostream& output,
         frame << boxBottom(innerW, ansi::kBorderAccent) << "\n\n";
         frame << renderStatusBox(msg, msgKind);
         frame << " " << keycap("1-" + std::to_string(openShops.size()), "選擇店家")
+              << (hasMap ? keycap("l", "看地圖") : "")
               << keycap("Enter", initialPick ? "返回主選單" : "返回菜單") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
-
         std::string line;
-        if (!std::getline(input, line)) {
+        if (showMap) {
+            line = browseShopMap(input, output, initialPick ? "想吃哪一家？輸入店家編號" : "換哪一家？輸入店家編號",
+                                 openShops, prefs.favoriteShopIds, msgKind == StatusKind::Error ? msg : "");
+        } else {
+            output << frame.str() << std::flush;
+            std::getline(input, line);
+        }
+        if (!input) {
             return false;
         }
         line = trim(stripCr(line));
+        if (hasMap && toLowerAscii(line) == "l") {
+            showMap = !showMap;
+            continue;
+        }
         if (line.empty() || line == "b" || line == "q") {
             if (!initialPick) {
                 outStatus = "已返回「" + openShops[currentIdx].name + "」";
@@ -536,9 +550,16 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                              : ("已取消收藏「" + currentShop.name + "」");
             }
         } else if (cmd == "g" || cmd == "random") {
+            auto candidates = openShops;
+            std::erase_if(candidates, [&](const Shop& s) {
+                return getAvailableProductsByShop(products, s.shopId).empty();
+            });
             Shop picked;
             std::string errMsg;
-            if (!pickRandomOpenShop(shops, picked, errMsg)) {
+            if (candidates.empty()) {
+                status = "目前沒有店家有上架餐點";
+                statusKind = StatusKind::Error;
+            } else if (!pickRandomOpenShop(candidates, picked, errMsg)) {
                 status = errMsg;
                 statusKind = StatusKind::Error;
             } else {
@@ -550,8 +571,16 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                     if (cleared) clearCart(cart);
                     currentShopIdx = nextIdx;
                     filter.clear();
-                    status = "隨機抽選到「" + picked.name + "」！" +
-                             (cleared ? "（已清空原店家購物車）" : "");
+                    const auto dishes = getAvailableProductsByShop(products, picked.shopId);
+                    static std::mt19937 rng{std::random_device{}()};
+                    const Product& dish = dishes[std::uniform_int_distribution<std::size_t>(0, dishes.size() - 1)(rng)];
+                    if (addToCart(cart, dish, 1, "", errMsg)) {
+                        status = "隨機抽選到「" + picked.name + "」的「" + dish.name + "」x1，已加入購物車" +
+                                 (cleared ? "（已清空原店家購物車）" : "");
+                    } else {
+                        status = errMsg;
+                        statusKind = StatusKind::Error;
+                    }
                 }
             }
         } else if (cmd == "z" || cmd == "sort") {
@@ -796,6 +825,21 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 }
             }
         } else if (cmd == "c") {
+            const bool askDestination = mapReady() && !cart.empty();
+            MapSpot destination;
+            if (askDestination) {
+                const auto last = std::find_if(orders.rbegin(), orders.rend(), [&](const Order& o) {
+                    return o.buyerId == currentUser.userId && isOnMap(o.destinationLat, o.destinationLng);
+                });
+                const MapSpot previous = last == orders.rend()
+                                             ? MapSpot{}
+                                             : MapSpot{last->destination, last->destinationLat, last->destinationLng};
+                if (!chooseDestination(input, output, currentShop, previous, destination)) {
+                    status = "已取消結帳，購物車還在";
+                    statusKind = StatusKind::Info;
+                    continue;
+                }
+            }
             Order createdOrder;
             std::string errMsg;
             if (!checkoutCart(currentUser.userId, cart, orders, deliveries, createdOrder, errMsg)) {
@@ -804,6 +848,11 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                 continue;
             }
             changed = true;
+            if (askDestination) {
+                orders.back().destination = destination.name;
+                orders.back().destinationLat = destination.lat;
+                orders.back().destinationLng = destination.lng;
+            }
             const int fee = (createdOrder.totalPrice >= kFreeDeliveryThreshold)
                                 ? 0
                                 : calculateDeliveryFee(createdOrder);
@@ -812,6 +861,7 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
             const std::string feeLabel = (fee == 0) ? "免運 ($0)" : formatMoney(fee);
             status = "訂單 " + createdOrder.orderId + " 已送出！餐點 " + formatMoney(createdOrder.totalPrice) +
                      " ＋ 外送費 " + feeLabel + " ＝ 總計 " + formatMoney(grandTotal) +
+                     (askDestination ? "\n送到：" + destination.name : "") +
                      "（按 q 回主選單 → 按 2 進賣家端接單）";
         } else {
             status = "未知指令：「" + cmd + "」，輸入 h 開啟使用教學";

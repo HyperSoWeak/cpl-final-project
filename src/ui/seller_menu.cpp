@@ -4,6 +4,7 @@
 #include "domain/id.hpp"
 #include "text.hpp"
 #include "ui/detail.hpp"
+#include "ui/map.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -428,8 +429,13 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
     if (name.empty()) {
         return false;
     }
-    const std::string address = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 店家地址: " + ansi::kReset);
+    std::string address = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 店家地址: " + ansi::kReset);
     const std::string category = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 餐點分類（例：便當、麵食）: " + ansi::kReset);
+
+    MapSpot spot;
+    if (mapReady() && pickMapSpot(input, output, name, spot) && address.empty()) {
+        address = spot.name;
+    }
 
     std::vector<std::string> ids;
     ids.reserve(shops.size());
@@ -437,7 +443,8 @@ bool createShopForSeller(std::istream& input, std::ostream& output,
         ids.push_back(s.shopId);
     }
     const std::string shopId = nextId("S", ids);
-    shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category});
+    shops.push_back(Shop{shopId, currentUser.userId, name, address, true, category.empty() ? "精選" : category,
+                         spot.lat, spot.lng});
     return true;
 }
 
@@ -928,6 +935,15 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                 statusKind = StatusKind::Error;
                 continue;
             }
+            if (mapReady()) {
+                const std::string answer = readLineTrimmed(input, output,
+                    std::string(ansi::kAccent) + "❯ 要在地圖上重選位置嗎？（y 重選，Enter 保持不變）: " + ansi::kReset);
+                MapSpot spot;
+                if (toLowerAscii(answer) == "y" && pickMapSpot(input, output, shop.name, spot)) {
+                    shop.lat = spot.lat;
+                    shop.lng = spot.lng;
+                }
+            }
             changed = true;
             status = "已更新店家資訊：「" + shop.name + "」" +
                      (shop.address.empty() ? "" : ("｜" + shop.address));
@@ -996,6 +1012,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             status = "訂單 " + o.orderId + "｜狀態：" + orderStatusLabelLong(o.status) +
                      "｜買家：" + o.buyerId + "｜時間：" + o.createdAt +
                      "｜總計：" + formatMoney(o.totalPrice) +
+                     (o.destination.empty() ? "" : "\n送到：" + o.destination) +
                      "\n餐點：" + summarizeOrderItems(o);
             statusKind = StatusKind::Info;
         } else if (cmd == "y" || cmd == "n" || cmd == "d") {

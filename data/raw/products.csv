@@ -1,40 +1,58 @@
 shop_name,name,price,vegetarian,spicy,allergens,source
-大福利排骨大王 公館店,排骨飯,130,no,0,,google maps menu photo 2026-08
-大福利排骨大王 公館店,雞腿飯,140,no,0,,google maps menu photo 2026-08
-大福利排骨大王 公館店,雞排飯,120,no,0,,google maps menu photo 2026-08
-大福利排骨大王 公館店,鱈魚飯,130,no,0,fish,google maps menu photo 2026-08
-大福利排骨大王 公館店,鯖魚飯,130,no,0,fish,google maps menu photo 2026-08
-大福利排骨大王 公館店,排骨麵,130,no,0,,google maps menu photo 2026-08
-大福利排骨大王 公館店,雞腿麵,140,no,0,,google maps menu photo 2026-08
-大福利排骨大王 公館店,酸菜肉絲麵,70,no,0,,google maps menu photo 2026-08
-好漾盒子 好吃,蒜香黑胡椒嫩雞胸便當,125,no,0,,google maps menu photo 2026-12
-好漾盒子 好吃,蔥鹽嫩雞胸便當,125,no,0,,google maps menu photo 2026-12
-好漾盒子 好吃,椒麻嫩雞胸便當,125,no,0,,google maps menu photo 2026-12
-好漾盒子 好吃,醇香滷雞腿便當,125,no,0,,google maps menu photo 2026-12
-好漾盒子 好吃,塔香杏鮑菇便當,125,yes,0,,google maps menu photo 2026-12
-好漾盒子 好吃,低脂麻婆豆腐雞便當,130,no,0,soy,google maps menu photo 2026-12
-好漾盒子 好吃,日式薄鹽鯖魚便當,140,no,0,fish,google maps menu photo 2026-12
-好漾盒子 好吃,剝皮辣椒雞湯,50,no,1,,google maps menu photo 2026-12
-好漾盒子 好吃,無糖豆漿,25,yes,0,soy,google maps menu photo 2026-12
-朕點麻小麵 汀州店,NEW雙醬麵,85,,0,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,朕點抄手麵,90,,1,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,大豐收炸醬麵,80,,0,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,川味擔擔麵,80,,1,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,朕點麻小麵,75,,1,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,客家梅肉麵,75,no,0,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,外婆乾拌麵,50,,1,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,清湯掛麵,50,,0,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,紅油抄手,70,,1,,google maps menu photo 2026-01
-朕點麻小麵 汀州店,麻辣腸頭,110,no,2,,google maps menu photo 2026-01
-永康牛肉麵,紅燒牛肉麵,300,no,1,,google maps menu photo 2026-09
-永康牛肉麵,清燉牛肉麵,300,no,0,,google maps menu photo 2026-09
-永康牛肉麵,紅燒牛筋麵,340,no,1,,google maps menu photo 2026-09
-永康牛肉麵,紅燒半筋半肉麵,320,no,1,,google maps menu photo 2026-09
-永康牛肉麵,担担麵,140,,0,peanut;sesame,google maps menu photo 2026-09
-永康牛肉麵,炸醬麵,160,no,0,,google maps menu photo 2026-09
-永康牛肉麵,粉蒸排骨,160,no,0,,google maps menu photo 2026-09
-永康牛肉麵,粉蒸肥腸,160,no,0,,google maps menu photo 2026-09
-永康牛肉麵,紅油抄手,160,,1,,google maps menu photo 2026-09
+大福利排骨大王,排骨飯,130,no,0,,google maps menu photo 2026-08
+大福利排骨大王,雞腿飯,140,no,0,,google maps menu photo 2026-08
+大福利排骨大王,雞排飯,120,no,0,,google maps menu photo 2026-08
+大福利排骨大王,鱈魚飯,130,no,0,fish,google maps menu photo 2026-08
+大福利排骨大王,鯖魚飯,130,no,0,fish,google maps menu photo 2026-08
+大福利排骨大王,排骨麵,130,no,0,,google maps menu photo 2026-08
+大福利排骨大王,雞腿麵,140,no,0,,google maps menu photo 2026-08
+大福利排骨大王,酸菜肉絲麵,70,no,0,,google maps menu photo 2026-08
+藍家割包,綜合割包（半肥半瘦）,75,no,0,,google maps menu photo 2026-12
+藍家割包,瘦肉割包,75,no,0,,google maps menu photo 2026-12
+藍家割包,肉粽,75,no,0,,google maps menu photo 2026-12
+藍家割包,四神綜合湯,90,no,0,,google maps menu photo 2026-12
+藍家割包,玉米排骨湯,90,no,0,,google maps menu photo 2026-12
+藍家割包,大腸肉焿麵線,70,no,0,,google maps menu photo 2026-12
+藍家割包,冰鎮洛神酸梅湯,50,yes,0,,google maps menu photo 2026-12
+雄記蔥抓餅,原味蔥抓餅,40,no,0,,google maps menu photo 2026-11
+雄記蔥抓餅,蔥抓餅加蛋,50,no,0,,google maps menu photo 2026-11
+雄記蔥抓餅,招牌（蛋+起士）,60,no,0,,google maps menu photo 2026-11
+雄記蔥抓餅,招牌加玉米,65,no,0,,google maps menu photo 2026-11
+雄記蔥抓餅,蛋+火腿,65,no,0,,google maps menu photo 2026-11
+雄記蔥抓餅,全餐（蛋+起士+火腿+培根）,80,no,0,,google maps menu photo 2026-11
+龍記炒燴,滑蛋牛肉燴飯,135,no,0,,google maps menu photo 2026-12
+龍記炒燴,三鮮燴飯,135,no,0,,google maps menu photo 2026-12
+龍記炒燴,干炒牛肉河粉,135,no,0,,google maps menu photo 2026-12
+龍記炒燴,三鮮蛋炒飯,120,no,0,,google maps menu photo 2026-12
+龍記炒燴,火腿蛋炒飯,95,no,0,,google maps menu photo 2026-12
+龍記炒燴,瓜仔肉燥飯（小）,30,no,0,,google maps menu photo 2026-12
+龍記炒燴,麻油豬肝湯,80,no,0,,google maps menu photo 2026-12
+三米三小館,碳燒豬頸肉飯,268,no,0,,google maps menu photo 2025-12
+三米三小館,傲嬌咖哩牛腩飯,288,no,0,,google maps menu photo 2025-12
+三米三小館,秘製酸菜魚飯,268,no,0,,google maps menu photo 2025-12
+三米三小館,黃金酸湯煮肥牛飯,258,no,0,,google maps menu photo 2025-12
+三米三小館,慢慢煨的豬軟骨飯,188,no,0,,google maps menu photo 2025-12
+三米三小館,傲嬌咖哩時蔬飯,188,no,0,,google maps menu photo 2025-12
+鳳城燒臘,招牌三寶飯,130,no,0,,google maps menu photo 2026-11
+鳳城燒臘,四寶飯,170,no,0,,google maps menu photo 2026-11
+鳳城燒臘,明爐燒鴨飯,130,no,0,,google maps menu photo 2026-11
+鳳城燒臘,蜜汁叉燒飯,130,no,0,,google maps menu photo 2026-11
+鳳城燒臘,大雞腿飯,140,no,0,,google maps menu photo 2026-11
+鳳城燒臘,乾炒牛河,130,no,0,,google maps menu photo 2026-11
+鳳城燒臘,素炒飯,130,yes,0,,google maps menu photo 2026-11
+泰街頭,泰東北烤雞腿飯,175,no,0,,google maps menu photo 2025-12
+泰街頭,泰式炸豬五花飯,170,no,0,,google maps menu photo 2025-12
+泰街頭,椰汁咖哩雞腿飯,185,no,1,,google maps menu photo 2025-12
+泰街頭,冬蔭海鮮媽媽麵,200,no,1,,google maps menu photo 2025-12
+泰街頭,月亮蝦餅（4片）,110,no,0,,google maps menu photo 2025-12
+泰街頭,泰式奶茶,60,yes,0,,google maps menu photo 2025-12
+臺一牛奶大王,芝麻湯圓紅豆湯,100,yes,0,,google maps menu photo 2026-12
+臺一牛奶大王,芝麻湯圓花生湯,110,yes,0,,google maps menu photo 2026-12
+臺一牛奶大王,小湯圓紅豆湯,80,yes,0,,google maps menu photo 2026-12
+臺一牛奶大王,鹹肉湯圓,120,no,0,,google maps menu photo 2026-12
+臺一牛奶大王,大餛飩湯,130,no,0,,google maps menu photo 2026-12
+臺一牛奶大王,紅豆牛奶冰,80,yes,0,,google maps menu photo 2026-10
+臺一牛奶大王,木瓜牛奶,90,yes,0,,google maps menu photo 2026-10
 光一肆號,摩洛哥燉牛肉鷹嘴豆碗,460,no,0,,https://www.gonna.com.tw/menu/9
 光一肆號,北歐森林鮭魚鷹嘴豆碗,490,no,0,nut;soy;fish;sesame,https://www.gonna.com.tw/menu/9
 光一肆號,夢幻舒活酪梨鷹嘴豆碗,410,yes,0,egg;nut;soy;sesame,https://www.gonna.com.tw/menu/9
@@ -42,44 +60,43 @@ shop_name,name,price,vegetarian,spicy,allergens,source
 光一肆號,紐澳良海蝦沙拉,380,no,0,nut;soy;shellfish,https://www.gonna.com.tw/menu/9
 光一肆號,UMAMI雞肉羽衣甘藍沙拉,340,no,0,nut;soy,https://www.gonna.com.tw/menu/9
 光一肆號,味噌堅果羽衣甘藍沙拉,300,yes,0,nut;soy;sesame,https://www.gonna.com.tw/menu/9
-鱷吐司 A Toast,鱷勢力排骨,125,no,0,,google maps menu photo 2026-06
-鱷吐司 A Toast,塔塔鱈魚排,98,no,0,fish,google maps menu photo 2026-06
-鱷吐司 A Toast,花醬的秘密,88,no,0,peanut,google maps menu photo 2026-06
-鱷吐司 A Toast,鬼椒辣肉蛋,85,no,1,egg,google maps menu photo 2026-06
-鱷吐司 A Toast,肉蛋双飛,78,no,0,egg,google maps menu photo 2026-06
-鱷吐司 A Toast,薯泥蛋起司,70,,0,egg;milk,google maps menu photo 2026-06
-鱷吐司 A Toast,熔岩花生牛肉堡,150,no,0,peanut,google maps menu photo 2026-06
-鱷吐司 A Toast,高麗菜蛋餅,65,,0,egg,google maps menu photo 2026-06
-鱷吐司 A Toast,台灣紅茶,40,yes,0,,google maps menu photo 2026-06
-小旺號 - 公館店,牛漢堡肉鐵板泡麵,95,no,0,,google maps menu photo 2026-04
-小旺號 - 公館店,小雞起士鐵板泡麵,90,no,0,milk,google maps menu photo 2026-04
-小旺號 - 公館店,紅油皮蛋鐵板泡麵,80,,1,egg,google maps menu photo 2026-04
-小旺號 - 公館店,煎蛋燒肉鐵板漢堡,85,no,0,egg,google maps menu photo 2026-04
-小旺號 - 公館店,燒肉蛋鐵板捲餅,75,no,0,egg,google maps menu photo 2026-04
-小旺號 - 公館店,小魚辣起士蛋鐵板捲餅,70,no,1,egg;milk;fish,google maps menu photo 2026-04
-小旺號 - 公館店,蔬菜沙拉鐵板捲餅,55,yes,0,,google maps menu photo 2026-04
-小旺號 - 公館店,甜花生醬鐵板土司,40,,0,peanut,google maps menu photo 2026-04
-小旺號 - 公館店,小旺紅茶,30,yes,0,,google maps menu photo 2026-04
-龜記茗品 公館店,三十三茶王,45,yes,0,,google maps menu photo 2026-09
-龜記茗品 公館店,碎銀普洱茶,45,yes,0,,google maps menu photo 2026-09
-龜記茗品 公館店,紅柚翡翠,75,yes,0,,google maps menu photo 2026-09
-龜記茗品 公館店,蘋果紅萱,60,yes,0,,google maps menu photo 2026-09
-龜記茗品 公館店,蜜桃烏龍,70,yes,0,,google maps menu photo 2026-09
-龜記茗品 公館店,冬瓜茶王,55,yes,0,,google maps menu photo 2026-09
-龜記茗品 公館店,豆漿紅茶,45,yes,0,soy,google maps menu photo 2026-09
-龜記茗品 公館店,極品鮮乳茶,70,,0,milk,google maps menu photo 2026-09
-新卡莎素食西餐廳,乳酪焗烤蔬菜麵/飯,320,yes,0,milk,google maps menu photo 2026-07
-新卡莎素食西餐廳,乳酪焗烤南瓜麵/飯,320,yes,0,milk,google maps menu photo 2026-07
-新卡莎素食西餐廳,乳酪焗烤馬鈴薯泥麵/飯,320,yes,0,milk,google maps menu photo 2026-07
-新卡莎素食西餐廳,乳酪焗烤杏鮑菇麵/飯,320,yes,0,milk,google maps menu photo 2026-07
-新卡莎素食西餐廳,乳酪焗烤蔬菜千層麵,320,yes,0,milk,google maps menu photo 2026-07
-新卡莎素食西餐廳,乳酪焗烤素海鮮咖哩麵/飯,320,yes,0,milk,google maps menu photo 2026-07
-新卡莎素食西餐廳,乳酪焗烤猴頭菇麵/飯,320,yes,0,milk,google maps menu photo 2026-07
-妙觀音素食-公館汀州店,乾意麵,70,yes,0,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,麻油猴頭菇麵,160,yes,0,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,杏鮑菇丸子麵,110,yes,0,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,餛飩麵,110,yes,0,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,麻辣臭豆腐,110,yes,2,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,麻婆餃子,100,yes,1,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,酸辣湯,60,yes,1,,google maps menu photo 2026-10
-妙觀音素食-公館汀州店,古早味紅茶,50,yes,0,,google maps menu photo 2026-10
+麵屋長樂,豚骨拉麵,260,no,0,,google maps menu photo 2026-03
+麵屋長樂,黑蒜油豚骨拉麵,280,no,0,,google maps menu photo 2026-03
+麵屋長樂,辣味噌豚骨拉麵,280,no,1,,google maps menu photo 2026-03
+麵屋長樂,柚香雞湯拉麵,280,no,0,,google maps menu photo 2026-03
+麵屋長樂,叉燒飯,70,no,0,,google maps menu photo 2026-03
+麵屋長樂,玉子燒,60,no,0,,google maps menu photo 2026-03
+憶馬當鮮,椰漿飯乾咖哩雞,210,no,1,,google maps menu photo 2026-08
+憶馬當鮮,海南雞腿飯,170,no,0,,google maps menu photo 2026-08
+憶馬當鮮,海鮮咖哩叻沙,180,no,1,,google maps menu photo 2026-08
+憶馬當鮮,椒麻炸雞腿飯,170,no,0,,google maps menu photo 2026-08
+憶馬當鮮,素食鍋（菇味）,180,yes,0,,google maps menu photo 2026-08
+憶馬當鮮,大馬煎餅,60,no,0,,google maps menu photo 2026-08
+憶馬當鮮,大馬拉茶,60,yes,0,,google maps menu photo 2026-08
+阿孟石碗燒河粉,石鍋牛肉河粉,170,no,0,,google maps menu photo 2026-12
+阿孟石碗燒河粉,石鍋雞肉河粉,150,no,0,,google maps menu photo 2026-12
+阿孟石碗燒河粉,海鮮米線,170,no,0,,google maps menu photo 2026-12
+阿孟石碗燒河粉,涼拌豬肉米線,100,no,0,,google maps menu photo 2026-12
+阿孟石碗燒河粉,石鍋牛肉飯,140,no,0,,google maps menu photo 2026-12
+阿孟石碗燒河粉,石鍋豬肉麵包,140,no,0,,google maps menu photo 2026-12
+阿孟石碗燒河粉,椰子水,35,yes,0,,google maps menu photo 2026-12
+23 Public,墨西哥辣椒雞披薩,370,no,1,,google maps menu text 2026-12-23
+23 Public,香草雞腿排堡,380,no,0,,google maps menu text 2026-12-23
+23 Public,牛腩堡,300,no,0,,google maps menu text 2026-12-23
+23 Public,火烤雞翅,200,no,0,,google maps menu text 2026-12-23
+23 Public,雞薯組合,260,no,0,,google maps menu text 2026-12-23
+23 Public,氣炸薯條,190,no,0,,google maps menu text 2026-12-23
+23 Public,玉米脆片佐手工沾醬,220,no,0,,google maps menu text 2026-12-23
+11PASTA,舒肥蛋海鮮燉烤飯,349,no,0,,google maps menu photo (undated; read 2026-12-23)
+11PASTA,地中海鮭魚菲力燉飯,379,no,0,,google maps menu photo (undated; read 2026-12-23)
+11PASTA,瑪格麗特披薩,289,no,0,,google maps menu photo (undated; read 2026-12-23)
+11PASTA,田園鄉村時蔬義大利麵,319,yes,0,,google maps menu photo (undated; read 2026-12-23)
+11PASTA,水牛城炸雞翅（獨享）,139,no,1,,google maps menu photo (undated; read 2026-12-23)
+11PASTA,提拉米蘇,109,no,0,,google maps menu photo (undated; read 2026-12-23)
+96巷麵店,陽春乾麵（小）,35,no,0,,google maps menu photo 2026-12
+96巷麵店,麻醬乾麵（小）,60,no,0,,google maps menu photo 2026-12
+96巷麵店,醡醬乾麵（小）,60,no,0,,google maps menu photo 2026-12
+96巷麵店,榨菜肉絲湯麵（小）,60,no,0,,google maps menu photo 2026-12
+96巷麵店,嘴邊肉,60,no,0,,google maps menu photo 2026-12
+96巷麵店,滷蛋,15,no,0,,google maps menu photo 2026-12
+96巷麵店,貢丸湯,30,no,0,,google maps menu photo 2026-12
