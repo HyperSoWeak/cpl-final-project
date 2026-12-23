@@ -49,10 +49,16 @@ bool loadApplication(const Storage& storage, const StoragePaths& paths,
         };
     }
 
+    std::vector<Shop> seedShopList;
+    std::vector<Product> seedProductList;
+    loadSeedCatalog(seedShopList, seedProductList, executablePath);
+    state.defaultShopIds.clear();
+    state.defaultShopIds.reserve(seedShopList.size());
+    for (const auto& seedShop : seedShopList) {
+        state.defaultShopIds.push_back(seedShop.shopId);
+    }
+
     if (seedShops || seedProducts || !legacyShops.empty() || !legacyProducts.empty()) {
-        std::vector<Shop> seedShopList;
-        std::vector<Product> seedProductList;
-        loadSeedCatalog(seedShopList, seedProductList, executablePath);
         if (seedProducts) {
             // A previous save may have written shops before it could write products.
             if (!seedShops) {

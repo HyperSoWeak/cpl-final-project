@@ -93,6 +93,34 @@ TEST(BuyerMenuTest, AddsTheDisplayedItemAfterSortingAndFiltering) {
     EXPECT_EQ(orders.front().totalPrice, 200);
 }
 
+TEST(BuyerMenuTest, RandomCommandPicksExistingShopProductWithQuantityOne) {
+    const User buyer{"U0001", "buyer", "1234", Role::Buyer};
+    BuyerPreferences preferences{};
+    std::vector<Shop> shops{
+        {"S0001", "U0002", "Empty Shop", "Addr 1", true},
+        {"S0002", "U0002", "Lucky Shop", "Addr 2", true},
+    };
+    std::vector<Product> products{
+        {"P0001", "S0002", "Lucky Ramen", 180, true},
+    };
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    // Enter shop 1 (Empty Shop) -> g (random picks Lucky Shop + Lucky Ramen x1) -> c (checkout) -> q
+    std::istringstream input("1\ng\nc\nq\n");
+    std::ostringstream output;
+
+    runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries);
+
+    const auto screen = output.str();
+    EXPECT_NE(screen.find("隨機抽選到「Lucky Shop」的「Lucky Ramen」x1，已加入購物車"), std::string::npos);
+    ASSERT_EQ(orders.size(), 1u);
+    EXPECT_EQ(orders.front().shopId, "S0002");
+    ASSERT_EQ(orders.front().items.size(), 1u);
+    EXPECT_EQ(orders.front().items.front().productId, "P0001");
+    EXPECT_EQ(orders.front().items.front().quantity, 1);
+    EXPECT_EQ(orders.front().totalPrice, 180);
+}
+
 TEST(SellerMenuTest, UsesTheSelectedShopAndVisibleOrderNumber) {
     User seller{"U0002", "seller", "1234", Role::Seller};
     std::vector<Shop> shops{
@@ -111,7 +139,7 @@ TEST(SellerMenuTest, UsesTheSelectedShopAndVisibleOrderNumber) {
         {"D0002", "O0002", "", DeliveryStatus::Assigned},
         {"D0003", "O0003", "U0003", DeliveryStatus::Delivered},
     };
-    std::istringstream input("s 3\ns\n2\nf\ny 1\nd 1\nq\n");
+    std::istringstream input("1\ns 3\ns\n2\nf\ny 1\nd 1\nq\n");
     std::ostringstream output;
 
     runSellerMenu(input, output, seller, shops, products, orders, deliveries);
@@ -132,7 +160,7 @@ TEST(SellerMenuTest, ReadsShopAndProductPromptsFromTheSuppliedStream) {
     std::vector<Product> products;
     std::vector<Order> orders;
     std::vector<Delivery> deliveries;
-    std::istringstream input(" New Shop \r\n Test Address \r\n Meal \r\na\r\n New Dish \r\n120\r\nq\r\n");
+    std::istringstream input("1\n New Shop \r\n Test Address \r\n Meal \r\na\r\n New Dish \r\n120\r\nq\r\n");
     std::ostringstream output;
 
     runSellerMenu(input, output, seller, shops, products, orders, deliveries);
@@ -146,6 +174,53 @@ TEST(SellerMenuTest, ReadsShopAndProductPromptsFromTheSuppliedStream) {
     EXPECT_EQ(products[0].shopId, shops[0].shopId);
     EXPECT_EQ(products[0].name, "New Dish");
     EXPECT_EQ(products[0].price, 120);
+}
+
+TEST(SellerMenuTest, SeparatesOwnShopsAndDefaultShopsOrders) {
+    User seller{"U0002", "seller", "1234", Role::Seller};
+    std::vector<Shop> shops{
+        {"S0001", seller.userId, "Default Shop", "", true},
+        {"S0002", seller.userId, "My Custom Shop", "", true},
+    };
+    std::vector<Product> products;
+    std::vector<Order> orders{
+        {"O0001", "U0001", "S0001", 100, OrderStatus::PendingSeller, "", {}},
+        {"O0002", "U0001", "S0002", 200, OrderStatus::PendingSeller, "", {}},
+    };
+    std::vector<Delivery> deliveries{
+        {"D0001", "O0001", "", DeliveryStatus::Assigned},
+        {"D0002", "O0002", "", DeliveryStatus::Assigned},
+    };
+    const std::vector<std::string> defaultShopIds{"S0001"};
+
+    // Choose 1 (own shops) -> accept O0002 -> press o -> choose 2 (default shops) -> accept O0001 -> quit
+    std::istringstream input("1\ny 1\no\n2\ny 1\nq\n");
+    std::ostringstream output;
+
+    EXPECT_TRUE(runSellerMenu(input, output, seller, shops, products, orders, deliveries, defaultShopIds));
+
+    const auto screen = output.str();
+    EXPECT_NE(screen.find("查看自己店家的訂單"), std::string::npos);
+    EXPECT_NE(screen.find("查看預設店家的訂單"), std::string::npos);
+    EXPECT_NE(screen.find("已接單 O0002"), std::string::npos);
+    EXPECT_NE(screen.find("已切換為「預設店家」模式"), std::string::npos);
+    EXPECT_NE(screen.find("已接單 O0001"), std::string::npos);
+    EXPECT_EQ(orders[0].status, OrderStatus::Preparing);
+    EXPECT_EQ(orders[1].status, OrderStatus::Preparing);
+}
+
+TEST(SellerMenuTest, ExitsCleanlyWhenCancellingScopeSelector) {
+    User seller{"U0002", "seller", "1234", Role::Seller};
+    std::vector<Shop> shops{{"S0001", seller.userId, "Default Shop", "", true}};
+    std::vector<Product> products;
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    const std::vector<std::string> defaultShopIds{"S0001"};
+
+    std::istringstream input("q\n");
+    std::ostringstream output;
+
+    EXPECT_FALSE(runSellerMenu(input, output, seller, shops, products, orders, deliveries, defaultShopIds));
 }
 
 TEST(DriverMenuTest, ShowsHelpAndCompletesDeliveryThroughCommands) {
