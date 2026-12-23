@@ -50,6 +50,69 @@ TEST(MainMenuTest, PropagatesSaveFailureAfterCheckout) {
     EXPECT_EQ(output.str().find("資料已自動儲存"), std::string::npos);
 }
 
+TEST(MainMenuTest, StartsWithDefaultAccountsThenLogsInSavedAccountAndLogsOut) {
+    ApplicationState state;
+    state.users = {
+        {"U0004", "saved_user", "pass", Role::Buyer},
+        {"U0001", "buyer", "1234", Role::Buyer},
+        {"U0002", "seller", "1234", Role::Seller},
+        {"U0003", "driver", "1234", Role::Driver},
+    };
+    state.shops.push_back({"S0001", "U0002", "Demo Shop", "", true});
+
+    // Startup shows default accounts -> 4 -> pick #1 (saved_user) -> pass -> q (exit buyer) -> 6 (logout) -> 6 (already default) -> q
+    std::istringstream input("4\n1\npass\nq\n6\n6\nq\n");
+    std::ostringstream output;
+    std::ostringstream errors;
+    const auto save = [](std::string&) { return true; };
+
+    EXPECT_TRUE(runMainMenu(input, output, errors, state, save));
+    EXPECT_TRUE(errors.str().empty());
+    const auto screen = output.str();
+    EXPECT_NE(screen.find("預設初始畫面"), std::string::npos);
+    EXPECT_NE(screen.find("saved_user"), std::string::npos);
+    EXPECT_NE(screen.find("帳號總覽"), std::string::npos);
+    EXPECT_NE(screen.find("已登出 saved_user，已還原為預設初始帳號"), std::string::npos);
+    EXPECT_NE(screen.find("目前已是預設初始狀態"), std::string::npos);
+}
+
+TEST(AccountOverviewTest, DisplaysThreeSideCashFlowAndHistoryTabs) {
+    const User custom{"U0004", "leonardo", "secret", Role::Buyer};
+    const std::vector<Shop> shops{
+        {"S0001", "U0002", "Seed Shop", "Seed Addr", true},
+        {"S0011", custom.userId, "My Ramen", "My Addr", true},
+    };
+    const std::vector<Order> orders{
+        {"O0001", custom.userId, "S0001", 150, OrderStatus::Completed, "2026-12-23 12:00",
+         {{"P0001", "Bento", 1, 150, ""}}},
+        {"O0002", "U0001", "S0011", 300, OrderStatus::Completed, "2026-12-23 13:00",
+         {{"P0002", "Ramen", 1, 300, "加麵"}}},
+    };
+    const std::vector<Delivery> deliveries{
+        {"D0001", "O0001", "U0003", DeliveryStatus::Delivered},
+        {"D0002", "O0002", custom.userId, DeliveryStatus::Delivered},
+    };
+    const std::vector<std::string> defaultShopIds{"S0001"};
+
+    // View overview -> h (all history) -> i 1 -> 2 (buyer) -> 3 (seller) -> 4 (driver) -> b (overview) -> q
+    std::istringstream input("h\ni 1\n2\n3\n4\nb\nq\n");
+    std::ostringstream output;
+
+    runAccountOverviewMenu(input, output, custom, custom, custom, shops, orders, deliveries, defaultShopIds);
+
+    const auto screen = output.str();
+    EXPECT_NE(screen.find("三端收入與支出總覽"), std::string::npos);
+    EXPECT_NE(screen.find("-$150"), std::string::npos);
+    EXPECT_NE(screen.find("+$300"), std::string::npos);
+    EXPECT_NE(screen.find("+$50"), std::string::npos);  // base 35 + highValue 15 for $300 order
+    EXPECT_NE(screen.find("+$200"), std::string::npos); // net: (300 + 50) - 150 = +200
+    EXPECT_NE(screen.find("購買紀錄"), std::string::npos);
+    EXPECT_NE(screen.find("賣家接單紀錄"), std::string::npos);
+    EXPECT_NE(screen.find("外送紀錄"), std::string::npos);
+    EXPECT_NE(screen.find("My Ramen"), std::string::npos);
+    EXPECT_NE(screen.find("Seed Shop"), std::string::npos);
+}
+
 TEST(BuyerMenuTest, CancelsOrderAndDeliveryFromHistory) {
     const User buyer{"U0001", "buyer", "1234", Role::Buyer};
     BuyerPreferences preferences{};

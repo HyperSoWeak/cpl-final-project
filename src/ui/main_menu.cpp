@@ -82,7 +82,18 @@ std::string roleLabel(Role role) {
 // Main Hub View (Buyer <-> Seller live switch + Login/Register)
 // ============================================================================
 
+bool isDefaultDemoUser(const User& u) {
+    return (u.role == Role::Buyer && (u.userId == "U0001" || u.username == "buyer")) ||
+           (u.role == Role::Seller && (u.userId == "U0002" || u.username == "seller")) ||
+           (u.role == Role::Driver && (u.userId == "U0003" || u.username == "driver"));
+}
+
 const User* findDefaultUserByRole(const std::vector<User>& users, Role role) {
+    for (const auto& u : users) {
+        if (u.role == role && isDefaultDemoUser(u)) {
+            return &u;
+        }
+    }
     for (const auto& u : users) {
         if (u.role == role) {
             return &u;
@@ -139,13 +150,27 @@ std::string buildMainMenuScreen(const User& activeBuyer,
                           ansi::kMuted + "接單、取餐、配送與收益（" + activeDriver.username + "）" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
     left.push_back(boxDivider(kLeftW, ansi::kBorderAccent));
+    const bool hasCustomLogin = !isDefaultDemoUser(activeBuyer) ||
+                                !isDefaultDemoUser(activeSeller) ||
+                                !isDefaultDemoUser(activeDriver);
+
     left.push_back(boxRow(std::string(ansi::kGreen) + ansi::kBold + "[ 4] " + ansi::kReset +
                           ansi::kText + "帳號登入  " + ansi::kReset +
-                          ansi::kMuted + "切換買家／賣家／外送員帳號" + ansi::kReset,
+                          ansi::kMuted + "選擇已儲存帳號或切換角色登入" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
     left.push_back(boxRow(std::string(ansi::kGreen) + ansi::kBold + "[ 5] " + ansi::kReset +
                           ansi::kText + "註冊新帳號" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
+    left.push_back(boxRow(std::string(ansi::kRed) + ansi::kBold + "[ 6] " + ansi::kReset +
+                          ansi::kText + "登出帳號  " + ansi::kReset +
+                          ansi::kMuted + "登出目前帳號，還原預設初始狀態" + ansi::kReset,
+                          kLeftW, ansi::kBorderAccent));
+    if (hasCustomLogin) {
+        left.push_back(boxRow(std::string(ansi::kPrice) + ansi::kBold + "[ 7] " + ansi::kReset +
+                              ansi::kBold + ansi::kText + "帳號總覽  " + ansi::kReset +
+                              ansi::kPrice + "三端收支（買／賣／送）與歷史紀錄" + ansi::kReset,
+                              kLeftW, ansi::kBorderAccent));
+    }
     left.push_back(boxRow(std::string(ansi::kSnowIce) + ansi::kBold + "[ *] " + ansi::kReset +
                           ansi::kText + "聖誕雪景  " + ansi::kReset +
                           ansi::kMuted + "切換飄雪／暴風雪／關閉" + ansi::kReset,
@@ -239,7 +264,12 @@ std::string buildMainMenuScreen(const User& activeBuyer,
           << keycap("3", "外送員")
           << keycap("4", "登入")
           << keycap("5", "註冊")
-          << keycap("h", "教學")
+          << keycap("6", "登出") << "\n"
+          << " ";
+    if (hasCustomLogin) {
+        frame << keycap("7", "帳號總覽");
+    }
+    frame << keycap("h", "教學")
           << keycap("*", "雪景")
           << keycap("q", "離開") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
@@ -275,18 +305,68 @@ bool readIntInRange(std::istream& input, std::ostream& output,
     return false;
 }
 
-bool loginFlow(std::istream& input, std::ostream& output,
-               const std::vector<User>& users, User& outLoggedInUser) {
-    output << renderBanner("帳號登入", "Login");
-    const std::string username = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 帳號: " + ansi::kReset);
-    const std::string password = readLineTrimmed(input, output, std::string(ansi::kAccent) + "❯ 密碼: " + ansi::kReset);
+enum class LoginOutcome {
+    Success,
+    Cancelled,
+    Failed,
+};
+
+LoginOutcome loginFlow(std::istream& input, std::ostream& output,
+                       const std::vector<User>& users, User& outLoggedInUser) {
+    std::ostringstream frame;
+    frame << renderBanner("帳號登入", "Login");
+    const int innerW = kTotalW - 2;
+    frame << boxTop(std::string(ansi::kBadgeGreen) + ansi::kBold + " ACCOUNTS " + ansi::kReset +
+                    ansi::kGreen + " 已儲存帳號（可輸入編號或帳號名稱登入）" + ansi::kReset,
+                    innerW, ansi::kBorderCart) << '\n';
+    if (users.empty()) {
+        frame << boxRow(std::string(ansi::kMuted) + "目前沒有已儲存的帳號，請先註冊新帳號。" + ansi::kReset,
+                        innerW, ansi::kBorderCart) << '\n';
+    } else {
+        for (std::size_t i = 0; i < users.size(); ++i) {
+            const User& u = users[i];
+            const std::string tag = isDefaultDemoUser(u)
+                                        ? (std::string(ansi::kMuted) + "[預設展示帳號]" + ansi::kReset)
+                                        : (std::string(ansi::kPrice) + "[已儲存帳號]" + ansi::kReset);
+            std::ostringstream row;
+            row << ansi::kAccent << ansi::kBold << formatIndexBracket(static_cast<int>(i + 1)) << ansi::kReset << " "
+                << ansi::kText << padRight(u.username, 20) << ansi::kReset << " "
+                << ansi::kMuted << padRight("（" + roleLabel(u.role) + "）", 12) << ansi::kReset << " "
+                << tag;
+            frame << boxRow(row.str(), innerW, ansi::kBorderCart) << '\n';
+        }
+    }
+    frame << boxBottom(innerW, ansi::kBorderCart) << "\n\n";
+    output << frame.str() << std::flush;
+
+    const std::string accountInput = readLineTrimmed(
+        input, output, std::string(ansi::kAccent) + "❯ 帳號名稱或編號（直接按 Enter 取消）: " + ansi::kReset);
+    if (accountInput.empty() || toLowerAscii(accountInput) == "q") {
+        return LoginOutcome::Cancelled;
+    }
+
+    std::string username = accountInput;
+    int pickedIdx = 0;
+    if (parseInt(accountInput, pickedIdx) && pickedIdx >= 1 &&
+        pickedIdx <= static_cast<int>(users.size())) {
+        // Prefer exact username match if someone registered a numeric username; otherwise use index.
+        const bool exactMatch = std::ranges::any_of(users, [&](const User& u) {
+            return u.username == accountInput;
+        });
+        if (!exactMatch) {
+            username = users[static_cast<std::size_t>(pickedIdx - 1)].username;
+        }
+    }
+
+    const std::string password = readLineTrimmed(
+        input, output, std::string(ansi::kAccent) + "❯ 密碼（" + username + "）: " + ansi::kReset);
     for (const auto& u : users) {
         if (u.username == username && u.password == password) {
             outLoggedInUser = u;
-            return true;
+            return LoginOutcome::Success;
         }
     }
-    return false;
+    return LoginOutcome::Failed;
 }
 
 bool registerFlow(std::istream& input, std::ostream& output,
@@ -328,21 +408,56 @@ bool registerFlow(std::istream& input, std::ostream& output,
 bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors,
                  ApplicationState& state, const std::function<bool(std::string&)>& saveChanges) {
     auto& [users, shops, products, orders, deliveries, buyerPreferences, defaultShopIds] = state;
-    User activeBuyer{"U0001", "buyer", "1234", Role::Buyer};
-    User activeSeller{"U0002", "seller", "1234", Role::Seller};
-    User activeDriver{"U0003", "driver", "1234", Role::Driver};
+    User defaultBuyer{"U0001", "buyer", "1234", Role::Buyer};
+    User defaultSeller{"U0002", "seller", "1234", Role::Seller};
+    User defaultDriver{"U0003", "driver", "1234", Role::Driver};
 
-    if (const User* u = findDefaultUserByRole(users, Role::Buyer)) activeBuyer = *u;
-    if (const User* u = findDefaultUserByRole(users, Role::Seller)) activeSeller = *u;
-    if (const User* u = findDefaultUserByRole(users, Role::Driver)) activeDriver = *u;
+    if (const User* u = findDefaultUserByRole(users, Role::Buyer)) defaultBuyer = *u;
+    if (const User* u = findDefaultUserByRole(users, Role::Seller)) defaultSeller = *u;
+    if (const User* u = findDefaultUserByRole(users, Role::Driver)) defaultDriver = *u;
+
+    User activeBuyer = defaultBuyer;
+    User activeSeller = defaultSeller;
+    User activeDriver = defaultDriver;
 
     const auto openBuyerMenu = [&] {
         auto& prefs = buyerPreferences[activeBuyer.userId];
         prefs.buyerId = activeBuyer.userId;
         return runBuyerMenu(input, output, activeBuyer, prefs, shops, products, orders, deliveries);
     };
+    const auto hasAnyCustomLogin = [&] {
+        return !isDefaultDemoUser(activeBuyer) ||
+               !isDefaultDemoUser(activeSeller) ||
+               !isDefaultDemoUser(activeDriver);
+    };
+    const auto applyLoggedInUser = [&](const User& u) {
+        if (isDefaultDemoUser(u)) {
+            if (u.role == Role::Buyer) activeBuyer = u;
+            else if (u.role == Role::Seller) activeSeller = u;
+            else activeDriver = u;
+            return;
+        }
+        if (u.role == Role::Buyer || isDefaultDemoUser(activeBuyer)) {
+            activeBuyer = u;
+        }
+        if (u.role == Role::Seller || isDefaultDemoUser(activeSeller)) {
+            activeSeller = u;
+        }
+        if (u.role == Role::Driver || isDefaultDemoUser(activeDriver)) {
+            activeDriver = u;
+        }
+    };
 
-    std::string status = "❄ 第一次使用？輸入 h 看完整教學！快速體驗：1 買家下單 → 2 賣家接單 → 3 外送員送達";
+    std::size_t savedCustomAccounts = 0;
+    for (const auto& u : users) {
+        if (!isDefaultDemoUser(u)) {
+            ++savedCustomAccounts;
+        }
+    }
+    std::string status = savedCustomAccounts > 0
+                             ? ("❄ 預設初始畫面｜按 4 可選擇已儲存帳號登入（共 " +
+                                std::to_string(savedCustomAccounts) + " 個自訂帳號）、6 登出、h 看教學")
+                             : "❄ 第一次使用？輸入 h 看完整教學！快速體驗：1 買家下單 → 2 賣家接單 → 3 外送員送達";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -397,22 +512,25 @@ bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors
             status = "已返回主選單";
         } else if (cmd == "4") {
             User loggedIn;
-            if (!loginFlow(input, output, users, loggedIn)) {
-                status = "帳號或密碼錯誤，請再試一次（預設帳號：buyer / seller，密碼：1234）";
+            const LoginOutcome outcome = loginFlow(input, output, users, loggedIn);
+            if (outcome == LoginOutcome::Cancelled) {
+                status = "已取消登入，維持目前帳號狀態";
+                statusKind = StatusKind::Info;
+            } else if (outcome == LoginOutcome::Failed) {
+                status = "帳號或密碼錯誤，請再試一次（預設帳號：buyer / seller / driver，密碼：1234）";
                 statusKind = StatusKind::Error;
             } else {
-                status = "已登入 " + loggedIn.username + "（" + roleLabel(loggedIn.role) + "）";
-                statusKind = StatusKind::Ok;
+                applyLoggedInUser(loggedIn);
                 if (loggedIn.role == Role::Buyer) {
-                    activeBuyer = loggedIn;
                     checkpoint = openBuyerMenu();
                 } else if (loggedIn.role == Role::Seller) {
-                    activeSeller = loggedIn;
                     checkpoint = runSellerMenu(input, output, activeSeller, shops, products, orders, deliveries, defaultShopIds);
                 } else {
-                    activeDriver = loggedIn;
                     checkpoint = runDriverMenu(input, output, activeDriver, shops, orders, deliveries);
                 }
+                status = "已登入 " + loggedIn.username + "（" + roleLabel(loggedIn.role) + "）" +
+                         (hasAnyCustomLogin() ? "｜按 7 可查看帳號三端收支與歷史紀錄" : "");
+                statusKind = StatusKind::Ok;
             }
         } else if (cmd == "5") {
             User created;
@@ -420,15 +538,51 @@ bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors
                 status = "註冊未完成（帳號不可為空或重複、密碼不可為空）";
                 statusKind = StatusKind::Error;
             } else {
-                status = "已註冊並切換為 " + created.username + "（" + roleLabel(created.role) + "）";
+                applyLoggedInUser(created);
+                status = "已註冊並登入 " + created.username + "（" + roleLabel(created.role) + "）" +
+                         (hasAnyCustomLogin() ? "｜按 7 可查看帳號三端收支與歷史紀錄" : "");
                 statusKind = StatusKind::Ok;
-                if (created.role == Role::Buyer) activeBuyer = created;
-                if (created.role == Role::Seller) activeSeller = created;
-                if (created.role == Role::Driver) activeDriver = created;
                 checkpoint = true;
             }
+        } else if (cmd == "6" || cmd == "logout") {
+            std::vector<std::string> loggedOutNames;
+            auto recordLogout = [&](const User& cur, const User& def) {
+                if (cur.userId != def.userId &&
+                    std::find(loggedOutNames.begin(), loggedOutNames.end(), cur.username) == loggedOutNames.end()) {
+                    loggedOutNames.push_back(cur.username);
+                }
+            };
+            recordLogout(activeBuyer, defaultBuyer);
+            recordLogout(activeSeller, defaultSeller);
+            recordLogout(activeDriver, defaultDriver);
+            activeBuyer = defaultBuyer;
+            activeSeller = defaultSeller;
+            activeDriver = defaultDriver;
+            if (loggedOutNames.empty()) {
+                status = "目前已是預設初始狀態（" + defaultBuyer.username + " / " +
+                         defaultSeller.username + " / " + defaultDriver.username + "），尚無其他已登入帳號";
+                statusKind = StatusKind::Info;
+            } else {
+                std::string joined;
+                for (std::size_t i = 0; i < loggedOutNames.size(); ++i) {
+                    if (i > 0) joined += "、";
+                    joined += loggedOutNames[i];
+                }
+                status = "已登出 " + joined + "，已還原為預設初始帳號";
+                statusKind = StatusKind::Ok;
+            }
+        } else if (cmd == "7" || cmd == "account" || cmd == "profile") {
+            if (!hasAnyCustomLogin()) {
+                status = "請先使用非預設帳號登入（按 4 登入或 5 註冊）後，即可查看個人帳號三端收支與歷史紀錄";
+                statusKind = StatusKind::Info;
+            } else {
+                runAccountOverviewMenu(input, output, activeBuyer, activeSeller, activeDriver,
+                                       shops, orders, deliveries, defaultShopIds);
+                status = "已從帳號總覽返回主選單";
+            }
         } else {
-            status = "未知選項：「" + cmd + "」，請輸入 1-5、h（教學）、*（雪景）或 q（離開）";
+            status = std::string("未知選項：「") + cmd + "」，請輸入 " +
+                     (hasAnyCustomLogin() ? "1-7" : "1-6") + "、h（教學）、*（雪景）或 q（離開）";
             statusKind = StatusKind::Error;
         }
         std::string error;
