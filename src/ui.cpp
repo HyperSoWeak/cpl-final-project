@@ -11,6 +11,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -289,8 +290,67 @@ constexpr int kLeftW          = 50;
 constexpr int kRightW         = 38;
 constexpr int kGap            = 2;
 constexpr int kTotalW         = (kLeftW + 2) + kGap + (kRightW + 2);
+constexpr int kMinCols        = 80;
+constexpr int kMinRows        = 22;
 constexpr int kMaxQty         = 99;
 constexpr int kMaxFilterWidth = 16;
+
+// Pure C++ standard-library viewport size helper (no OS APIs).
+// Reads COLUMNS / LINES environment variables when provided by the shell;
+// defaults to the standard full dashboard size otherwise.
+struct TerminalSize {
+    int cols = kTotalW;
+    int rows = 28;
+};
+
+int readEnvPositiveInt(const char* name, int fallback) {
+    const char* raw = std::getenv(name);
+    if (raw == nullptr || *raw == '\0') {
+        return fallback;
+    }
+    int val = 0;
+    if (!parseInt(raw, val) || val <= 0) {
+        return fallback;
+    }
+    return val;
+}
+
+TerminalSize detectTerminalSize() {
+    return TerminalSize{
+        readEnvPositiveInt("COLUMNS", kTotalW),
+        readEnvPositiveInt("LINES", 28)
+    };
+}
+
+bool isTerminalTooSmall(const TerminalSize& sz) {
+    return sz.cols < kMinCols || sz.rows < kMinRows;
+}
+
+// Alternate screen buffer guard (btop-style full-viewport mode, pure ANSI).
+class ScopedAltScreen {
+public:
+    ScopedAltScreen() {
+        std::cout << "\x1b[?1049h\x1b[2J\x1b[H" << std::flush;
+    }
+    ~ScopedAltScreen() {
+        std::cout << "\x1b[?1049l" << std::flush;
+    }
+    ScopedAltScreen(const ScopedAltScreen&) = delete;
+    ScopedAltScreen& operator=(const ScopedAltScreen&) = delete;
+};
+
+int previewCartDeliveryFee(const Cart& cart) {
+    if (cart.empty()) {
+        return 0;
+    }
+    Order snapshot;
+    snapshot.totalPrice = cart.totalPrice();
+    snapshot.items.reserve(cart.items.size());
+    for (const auto& ci : cart.items) {
+        snapshot.items.push_back(OrderItem{ci.productId, ci.productName, ci.quantity, ci.unitPrice, ci.note});
+    }
+    return calculateDeliveryFee(snapshot);
+}
 
 enum class StatusKind {
     Ok,
@@ -902,26 +962,39 @@ std::string buildOrderScreen(const User& currentUser,
     }
 
     // Align bottom borders of both panels regardless of which side is taller.
-    const std::size_t targetBodyRows = std::max(left.size(), right.size() + 2);
+    const std::size_t summaryRows = 4; // divider + subtotal + delivery fee + grand total
+    const std::size_t targetBodyRows = std::max(left.size(), right.size() + summaryRows);
     while (left.size() < targetBodyRows) {
         left.push_back(boxRow("", kLeftW, ansi::kBorderAccent));
     }
     left.push_back(boxBottom(kLeftW, ansi::kBorderAccent));
 
-    while (right.size() + 2 < targetBodyRows) {
+    while (right.size() + summaryRows < targetBodyRows) {
         right.push_back(boxRow("", kRightW, ansi::kBorderCart));
     }
     right.push_back(boxDivider(kRightW, ansi::kBorderCart));
     {
-        const std::string label = "總計金額";
-        const std::string totalStr = formatMoney(cart.totalPrice());
+        const int subtotal = cart.totalPrice();
+        const int deliveryFee = previewCartDeliveryFee(cart);
+        const long long grandLL = static_cast<long long>(subtotal) + static_cast<long long>(deliveryFee);
+        const int grandTotal = static_cast<int>(std::min<long long>(grandLL, std::numeric_limits<int>::max()));
         const int innerUsable = kRightW - 2;
-        const int spaceBetween = std::max(1, innerUsable - visibleWidth(label) - visibleWidth(totalStr));
-        std::ostringstream totalRow;
-        totalRow << ansi::kBold << ansi::kText << label << ansi::kReset
-                 << std::string(static_cast<std::size_t>(spaceBetween), ' ')
-                 << ansi::kBold << ansi::kPrice << totalStr << ansi::kReset;
-        right.push_back(boxRow(totalRow.str(), kRightW, ansi::kBorderCart));
+
+        auto makeSummaryRow = [&](const std::string& label, const std::string& val,
+                                  const char* labelColor, const char* valColor, bool bold) {
+            const int spaceBetween = std::max(1, innerUsable - visibleWidth(label) - visibleWidth(val));
+            std::ostringstream oss;
+            if (bold) oss << ansi::kBold;
+            oss << labelColor << label << ansi::kReset
+                << std::string(static_cast<std::size_t>(spaceBetween), ' ');
+            if (bold) oss << ansi::kBold;
+            oss << valColor << val << ansi::kReset;
+            return boxRow(oss.str(), kRightW, ansi::kBorderCart);
+        };
+
+        right.push_back(makeSummaryRow("餐點小計", formatMoney(subtotal), ansi::kMuted, ansi::kText, false));
+        right.push_back(makeSummaryRow("預估外送費", formatMoney(deliveryFee), ansi::kMuted, ansi::kGreen, false));
+        right.push_back(makeSummaryRow("應付總計", formatMoney(grandTotal), ansi::kText, ansi::kPrice, true));
     }
     right.push_back(boxBottom(kRightW, ansi::kBorderCart));
 
@@ -1495,12 +1568,12 @@ std::string buildDriverScreen(const User& currentUser,
     }
 
     left.push_back(boxRow("", kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kGreen) + "接單流程：" + ansi::kText + "a 1" +
-                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 一鍵推進至送達！" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kGreen) + "操作：" + ansi::kText + "a 1" +
+                          ansi::kMuted + " 接單 → " + ansi::kText + "n 1" + ansi::kMuted + " 下一步（取餐→配送→送達）" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
-    left.push_back(boxRow(std::string(ansi::kGreen) + "其他操作：" + ansi::kText + "x 1" +
-                          ansi::kMuted + " 取餐前棄單｜" + ansi::kText + "k" + ansi::kMuted + " 收益｜" +
-                          ansi::kText + "h" + ansi::kMuted + " 完整教學" + ansi::kReset,
+    left.push_back(boxRow(std::string(ansi::kGreen) + "其他：" + ansi::kText + "x 1" +
+                          ansi::kMuted + " 棄單｜" + ansi::kText + "i 1" + ansi::kMuted + " 詳情｜" +
+                          ansi::kText + "k" + ansi::kMuted + " 收益" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
 
     // Right Panel: Driver's Own Deliveries
@@ -1579,16 +1652,11 @@ std::string buildDriverScreen(const User& currentUser,
 
     frame << " "
           << keycap("a 1", "接單")
-          << keycap("n 1", "下一步(懶人)")
-          << keycap("p 1", "已取餐")
-          << keycap("g 1", "配送中")
-          << keycap("d 1", "已送達")
-          << keycap("x 1", "棄單") << "\n"
-          << " "
+          << keycap("n 1", "下一步")
+          << keycap("x 1", "棄單")
           << keycap("i 1", "詳情")
-          << keycap("z", "排序")
-          << keycap("f", activeOnly ? "全部紀錄" : "只看進行中")
-          << keycap("k", "收益報表")
+          << keycap("f", activeOnly ? "全部" : "進行中")
+          << keycap("k", "收益")
           << keycap("h", "教學")
           << keycap("q", "返回") << "\n\n"
           << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
@@ -2385,8 +2453,12 @@ void runBuyerMenu(const User& currentUser,
                 statusKind = StatusKind::Error;
                 continue;
             }
-            status = "訂單 " + createdOrder.orderId + " 已送出！共 " +
-                     formatMoney(createdOrder.totalPrice) + "（按 q 回主選單 → 按 2 進賣家端接單）";
+            const int fee = calculateDeliveryFee(createdOrder);
+            const long long grandLL = static_cast<long long>(createdOrder.totalPrice) + static_cast<long long>(fee);
+            const int grandTotal = static_cast<int>(std::min<long long>(grandLL, std::numeric_limits<int>::max()));
+            status = "訂單 " + createdOrder.orderId + " 已送出！餐點 " + formatMoney(createdOrder.totalPrice) +
+                     " ＋ 外送費 " + formatMoney(fee) + " ＝ 總計 " + formatMoney(grandTotal) +
+                     "（按 q 回主選單 → 2 賣家接單）";
         } else {
             status = "未知指令：「" + cmd + "」，輸入 h 開啟使用教學";
             statusKind = StatusKind::Error;
@@ -3015,10 +3087,41 @@ bool runMainMenu(std::vector<User>& users,
         runBuyerMenu(activeBuyer, prefs, shops, products, orders, deliveries);
     };
 
+    ScopedAltScreen altScreen;
+
     std::string status = "❄ 第一次使用？輸入 h 看完整教學！快速體驗：1 買家下單 → 2 賣家接單 → 3 外送員送達";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
+        const TerminalSize termSize = detectTerminalSize();
+        if (isTerminalTooSmall(termSize)) {
+            std::ostringstream warn;
+            const int boxW = std::max(28, std::min(56, termSize.cols - 4));
+            warn << ansi::kClear << '\n'
+                 << boxTop(std::string(ansi::kBadgeRed) + ansi::kBold + " 視窗太小 " + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
+                 << boxRow(std::string(ansi::kRed) + ansi::kBold + "版面太小，無法顯示完整介面" + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
+                 << boxRow(std::string(ansi::kMuted) + "目前視窗：" + std::to_string(termSize.cols) + "x" +
+                           std::to_string(termSize.rows) + "（最小需求 " + std::to_string(kMinCols) + "x" +
+                           std::to_string(kMinRows) + "）" + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
+                 << boxRow(std::string(ansi::kText) + "請放大終端機視窗後按 Enter 重試" + ansi::kReset, boxW, ansi::kBorderAccent) << '\n'
+                 << boxBottom(boxW, ansi::kBorderAccent) << "\n\n"
+                 << " " << keycap("Enter", "重新整理") << keycap("q", "離開") << "\n"
+                 << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
+            {
+                std::lock_guard<std::mutex> ioLock(consoleMutex());
+                std::cout << warn.str() << std::flush;
+            }
+            std::string line;
+            if (!std::getline(std::cin, line)) {
+                break;
+            }
+            const std::string c = toLowerAscii(trim(stripCr(line)));
+            if (c == "q" || c == "quit") {
+                break;
+            }
+            continue;
+        }
+
         {
             std::lock_guard<std::mutex> ioLock(consoleMutex());
             std::cout << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
