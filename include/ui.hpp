@@ -32,7 +32,8 @@ bool loginFlow(const std::vector<User>& users, User& outLoggedInUser);
 bool registerFlow(std::vector<User>& users, User& outNewUser);
 
 // 買家主選單迴圈（瀏覽店家菜單、管理購物車與結帳、查看個人訂單）
-void runBuyerMenu(const User& currentUser,
+void runBuyerMenu(std::istream& input, std::ostream& output,
+                  const User& currentUser,
                   BuyerPreferences& prefs,
                   std::vector<Shop>& shops,
                   std::vector<Product>& products,
@@ -40,7 +41,8 @@ void runBuyerMenu(const User& currentUser,
                   std::vector<Delivery>& deliveries);
 
 // 賣家主選單迴圈（管理店家營業與商品菜單、查看與處理訂單）
-void runSellerMenu(User& currentUser,
+void runSellerMenu(std::istream& input, std::ostream& output,
+                   User& currentUser,
                    std::vector<Shop>& shops,
                    std::vector<Product>& products,
                    std::vector<Order>& orders,

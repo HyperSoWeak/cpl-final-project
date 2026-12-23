@@ -3,12 +3,97 @@
 
 #include <gtest/gtest.h>
 
+#include <regex>
 #include <sstream>
 #include <string>
 #include <vector>
 
 namespace cpl::food {
 namespace {
+
+TEST(BuyerMenuTest, AddsTheDisplayedItemAfterSortingAndFiltering) {
+    const User buyer{"U0001", "buyer", "1234", Role::Buyer};
+    BuyerPreferences preferences{};
+    std::vector<Shop> shops{{"S0001", "U0002", "Demo Shop", "Test Address", true}};
+    std::vector<Product> products{
+        {"P0001", "S0001", "Soup", 150, true},
+        {"P0002", "S0001", "Tea", 50, true},
+        {"P0003", "S0001", "Soy Bowl", 100, true, {}, false, 0, "soy"},
+    };
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    std::istringstream input("z\r\nf soy\r\na 2 2 no sauce\r\nc\r\no\r\nq\r\nq\r\n");
+    std::ostringstream output;
+
+    runBuyerMenu(input, output, buyer, preferences, shops, products, orders, deliveries);
+
+    const auto screen = std::regex_replace(output.str(), std::regex("\x1b\\[[0-?]*[ -/]*[@-~]"), "");
+    EXPECT_TRUE(std::regex_search(screen, std::regex("\\[ 2\\][^\n]*Soy Bowl")));
+    EXPECT_NE(screen.find("已篩選「soy」"), std::string::npos);
+    EXPECT_NE(screen.find("訂單 O0001 已送出"), std::string::npos);
+    ASSERT_EQ(orders.size(), 1u);
+    ASSERT_EQ(orders.front().items.size(), 1u);
+    const auto& item = orders.front().items.front();
+    EXPECT_EQ(item.productId, "P0003");
+    EXPECT_EQ(item.quantity, 2);
+    EXPECT_EQ(item.note, "no sauce");
+    EXPECT_EQ(orders.front().totalPrice, 200);
+}
+
+TEST(SellerMenuTest, UsesTheSelectedShopAndVisibleOrderNumber) {
+    User seller{"U0002", "seller", "1234", Role::Seller};
+    std::vector<Shop> shops{
+        {"S0001", seller.userId, "First Shop", "", true},
+        {"S0002", seller.userId, "Second Shop", "", true},
+        {"S0003", "U0004", "Another Seller", "", true},
+    };
+    std::vector<Product> products;
+    std::vector<Order> orders{
+        {"O0001", "U0001", "S0001", 100, OrderStatus::PendingSeller, "", {}},
+        {"O0002", "U0001", "S0002", 150, OrderStatus::PendingSeller, "", {}},
+        {"O0003", "U0001", "S0002", 100, OrderStatus::Completed, "", {}},
+    };
+    std::vector<Delivery> deliveries{
+        {"D0001", "O0001", "", DeliveryStatus::Assigned},
+        {"D0002", "O0002", "", DeliveryStatus::Assigned},
+        {"D0003", "O0003", "U0003", DeliveryStatus::Delivered},
+    };
+    std::istringstream input("s 3\ns\n2\nf\ny 1\nd 1\nq\n");
+    std::ostringstream output;
+
+    runSellerMenu(input, output, seller, shops, products, orders, deliveries);
+
+    const auto screen = output.str();
+    EXPECT_NE(screen.find("格式錯誤，請輸入 s"), std::string::npos);
+    EXPECT_NE(screen.find("已切換管理分店至「Second Shop」"), std::string::npos);
+    EXPECT_NE(screen.find("已接單 O0002"), std::string::npos);
+    EXPECT_NE(screen.find("訂單 O0002 備餐完成"), std::string::npos);
+    EXPECT_EQ(orders[0].status, OrderStatus::PendingSeller);
+    EXPECT_EQ(orders[1].status, OrderStatus::WaitingDriver);
+    EXPECT_EQ(orders[2].status, OrderStatus::Completed);
+}
+
+TEST(SellerMenuTest, ReadsShopAndProductPromptsFromTheSuppliedStream) {
+    User seller{"U0002", "seller", "1234", Role::Seller};
+    std::vector<Shop> shops;
+    std::vector<Product> products;
+    std::vector<Order> orders;
+    std::vector<Delivery> deliveries;
+    std::istringstream input(" New Shop \r\n Test Address \r\n Meal \r\na\r\n New Dish \r\n120\r\nq\r\n");
+    std::ostringstream output;
+
+    runSellerMenu(input, output, seller, shops, products, orders, deliveries);
+
+    EXPECT_NE(output.str().find("商品單價"), std::string::npos);
+    ASSERT_EQ(shops.size(), 1u);
+    EXPECT_EQ(shops[0].name, "New Shop");
+    EXPECT_EQ(shops[0].category, "Meal");
+    EXPECT_EQ(shops[0].sellerId, seller.userId);
+    ASSERT_EQ(products.size(), 1u);
+    EXPECT_EQ(products[0].shopId, shops[0].shopId);
+    EXPECT_EQ(products[0].name, "New Dish");
+    EXPECT_EQ(products[0].price, 120);
+}
 
 TEST(DriverMenuTest, ShowsHelpAndCompletesDeliveryThroughCommands) {
     const User driver{"U0003", "driver", "1234", Role::Driver};

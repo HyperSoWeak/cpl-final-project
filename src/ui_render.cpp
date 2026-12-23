@@ -395,4 +395,43 @@ void renderSideBySide(std::ostringstream& frame,
     }
 }
 
+std::string orderStatusLabel(OrderStatus st) {
+    switch (st) {
+        case OrderStatus::PendingSeller:    return "待確認";
+        case OrderStatus::Preparing:        return "備餐中";
+        case OrderStatus::WaitingDriver:    return "待取餐";
+        case OrderStatus::AcceptedByDriver: return "取餐中";
+        case OrderStatus::Delivering:       return "配送中";
+        case OrderStatus::Completed:        return "已完成";
+        case OrderStatus::Cancelled:        return "已取消";
+    }
+    return "未知";
+}
+
+std::string orderStatusLabelLong(OrderStatus st) {
+    switch (st) {
+        case OrderStatus::PendingSeller:    return "待店家確認";
+        case OrderStatus::Preparing:        return "備餐中";
+        case OrderStatus::WaitingDriver:    return "等待外送員";
+        case OrderStatus::AcceptedByDriver: return "外送員取餐中";
+        case OrderStatus::Delivering:       return "配送中";
+        case OrderStatus::Completed:        return "已完成";
+        case OrderStatus::Cancelled:        return "已取消";
+    }
+    return "未知";
+}
+
+const char* orderStatusColor(OrderStatus st) {
+    switch (st) {
+        case OrderStatus::PendingSeller:    return ansi::kPrice;
+        case OrderStatus::Preparing:        return ansi::kAccent;
+        case OrderStatus::WaitingDriver:    return ansi::kGreen;
+        case OrderStatus::AcceptedByDriver: return ansi::kAccent;
+        case OrderStatus::Delivering:       return ansi::kAccent;
+        case OrderStatus::Completed:        return ansi::kGreen;
+        case OrderStatus::Cancelled:        return ansi::kRed;
+    }
+    return ansi::kMuted;
+}
+
 } // namespace cpl::food::ui

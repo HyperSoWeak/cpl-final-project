@@ -78,7 +78,11 @@ void renderSideBySide(std::ostringstream& frame,
 Order* findMutableOrder(std::vector<Order>& orders, const std::string& orderId);
 Delivery* findMutableDelivery(std::vector<Delivery>& deliveries, const std::string& orderId);
 
+std::string orderStatusLabel(OrderStatus status);
+std::string orderStatusLabelLong(OrderStatus status);
+const char* orderStatusColor(OrderStatus status);
 std::string summarizeOrderItems(const Order& order);
+std::string readLineTrimmed(std::istream& input, std::ostream& output, const std::string& prompt);
 
 enum class TutorialPage { Overview, Buyer, Seller, Driver };
 
