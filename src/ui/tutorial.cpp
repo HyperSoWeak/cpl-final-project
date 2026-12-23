@@ -54,7 +54,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
                             " 進買家端 → 輸入 " + ansi::kPrice + "a 1 2 少冰" + ansi::kReset + " → 輸入 " + ansi::kPrice + "c" + ansi::kReset + " 結帳 → " + ansi::kPrice + "q" + ansi::kReset + " 返回",
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow("  " + std::string(ansi::kPrice) + "Step 2" + ansi::kReset + "  主選單按 " + ansi::kBold + "2" + ansi::kReset +
-                            " 進賣家端 → 輸入 " + ansi::kPrice + "y 1" + ansi::kReset + " 接單 → 輸入 " + ansi::kPrice + "d 1" + ansi::kReset + " 備餐完成 → " + ansi::kPrice + "q" + ansi::kReset + " 返回",
+                            " 進賣家端 → 輸入 " + ansi::kPrice + "y 1" + ansi::kReset + " 接單（1-5 秒自動備餐完成）→ " + ansi::kPrice + "q" + ansi::kReset + " 返回",
                             innerW, ansi::kBorderCart) << '\n';
             frame << boxRow("  " + std::string(ansi::kGreen) + "Step 3" + ansi::kReset + "  主選單按 " + ansi::kBold + "3" + ansi::kReset +
                             " 進外送員 → 輸入 " + ansi::kPrice + "a 1" + ansi::kReset + " 接單 → 連輸三次 " + ansi::kPrice + "n 1" + ansi::kReset + " 送到客戶手上！",
@@ -94,7 +94,7 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
             frame << boxRow(std::string(ansi::kMuted) + padRight("指令格式", 12) + padRight("輸入範例", 18) + "效果說明" + ansi::kReset,
                             innerW, ansi::kBorderAmber) << '\n';
             frame << boxDivider(innerW, ansi::kBorderAmber) << '\n';
-            frame << boxRow(cmdLine("y 單號", "y 1", "接受訂單（待確認 ──▶ 備餐中）"), innerW, ansi::kBorderAmber) << '\n';
+            frame << boxRow(cmdLine("y 單號", "y 1", "接受訂單並自動備餐（1-5 秒後自動備餐完成）"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("n 單號", "n 1", "拒絕訂單（訂單與外送紀錄同步取消）"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("d 單號", "d 1", "備餐完成（備餐中 ──▶ 等待外送員接單）"), innerW, ansi::kBorderAmber) << '\n';
             frame << boxRow(cmdLine("f / i 單號", "i 1", "f 切換「只看進行中／全部」｜i 看訂單完整明細"), innerW, ansi::kBorderAmber) << '\n';
@@ -139,10 +139,16 @@ void runTutorialFlow(std::istream& input, std::ostream& output, TutorialPage sta
               << keycap("q", "離開教學") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << frame.str() << std::flush;
+        }
         std::string line;
-        if (!std::getline(input, line)) {
-            return;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                return;
+            }
         }
         const std::string cmd = toLowerAscii(trim(stripCr(line)));
         if (cmd == "q" || cmd == "quit") {

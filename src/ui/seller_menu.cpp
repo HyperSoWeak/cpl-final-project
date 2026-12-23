@@ -6,10 +6,15 @@
 #include "ui/detail.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <iostream>
 #include <limits>
 #include <map>
+#include <random>
 #include <set>
 #include <sstream>
+#include <thread>
 
 namespace cpl::food {
 
@@ -28,6 +33,18 @@ enum class SellerOrderScope {
 
 const char* sellerScopeLabel(SellerOrderScope scope) {
     return scope == SellerOrderScope::OwnShops ? "自己店家" : "預設店家";
+}
+
+const char* pickRandomCookingPhrase(std::mt19937& rng) {
+    static constexpr std::array<const char*, 5> kCookingPhrases = {
+        "賣家在加緊做餐了，鍋鏟都快甩出火星了...",
+        "主廚進入爆氣模式，大火快炒靈魂注入中...",
+        "廚房傳來神秘鍋氣，老闆邊哼歌邊瘋狂顛鍋中...",
+        "餐點緊急組裝中，廚師表示這份絕對給他加滿愛心...",
+        "後場火力全開！這速度連米其林評審都看傻了..."
+    };
+    std::uniform_int_distribution<std::size_t> dist(0, kCookingPhrases.size() - 1);
+    return kCookingPhrases[dist(rng)];
 }
 
 bool isDefaultShop(const Shop& shop,
@@ -184,11 +201,17 @@ bool runSellerScopeSelector(std::istream& input,
               << keycap("Enter / q", initialPick ? "返回主選單" : "返回後台") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << frame.str() << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            return false;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                return false;
+            }
         }
         const std::string cmd = toLowerAscii(trim(stripCr(line)));
         if (cmd.empty() || cmd == "q" || cmd == "quit" || cmd == "b") {
@@ -288,7 +311,7 @@ std::string buildSellerScreen(const User& currentUser,
         left.push_back(boxRow(info.str(), kLeftW, ansi::kBorderAccent));
     }
     left.push_back(boxRow(std::string(ansi::kPrice) + "處理訂單：" + ansi::kText + "y 1" +
-                          ansi::kMuted + " 接單 → " + ansi::kText + "d 1" + ansi::kMuted + " 備餐完成（通知外送員）" + ansi::kReset,
+                          ansi::kMuted + " 接單（自動備餐 1-5 秒後完成通知外送員）" + ansi::kReset,
                           kLeftW, ansi::kBorderAccent));
     left.push_back(boxRow(std::string(ansi::kPrice) + "管理商品：" + ansi::kText + "a" +
                           ansi::kMuted + " 新增｜" + ansi::kText + "e 1" + ansi::kMuted + " 改價｜" +
@@ -400,9 +423,8 @@ std::string buildSellerScreen(const User& currentUser,
           << keycap("w", "店資訊")
           << keycap("s", "分店管理") << "\n"
           << " "
-          << keycap("y 1", "接單")
+          << keycap("y 1", "接單備餐")
           << keycap("n 1", "拒單")
-          << keycap("d 1", "備餐完")
           << keycap("g", allBranchesOrders ? "看本店" : "全範圍單")
           << keycap("o", "切自己/預設")
           << keycap("f", activeOrdersOnly ? "全部訂單" : "只看進行中")
@@ -521,10 +543,16 @@ std::size_t runSellerShopSelector(std::istream& input, std::ostream& output,
               << keycap("Enter", "返回後台") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << frame.str() << std::flush;
+        }
         std::string line;
-        if (!std::getline(input, line)) {
-            return currentIdx;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                return currentIdx;
+            }
         }
         line = trim(stripCr(line));
         if (line.empty() || line == "b" || line == "q") {
@@ -629,7 +657,7 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
     bool activeOrdersOnly = false;
     bool allBranchesOrders = false;
     std::string status = std::string("目前模式：「") + sellerScopeLabel(scope) +
-                         "」｜y 接單、d 備餐完｜s 管理分店｜o 切自己/預設";
+                         "」｜y 1 接單自動備餐｜s 管理分店｜o 切自己/預設";
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
@@ -683,16 +711,22 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
             visibleOrders = scopeOrders;
         }
 
-        output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
-                                    shopProducts, scopeOrders, visibleOrders, ownedShopNames,
-                                    otherBranchPending, totalOwnedPending,
-                                    allBranchesOrders, activeOrdersOnly,
-                                    status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
+                                        shopProducts, scopeOrders, visibleOrders, ownedShopNames,
+                                        otherBranchPending, totalOwnedPending,
+                                        allBranchesOrders, activeOrdersOnly,
+                                        status, statusKind)
+                   << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);
@@ -1029,7 +1063,48 @@ bool runSellerMenu(std::istream& input, std::ostream& output,
                     statusKind = StatusKind::Error;
                 } else {
                     changed = true;
-                    status = "已接單 " + orderId + "，狀態更新為「備餐中」" + orderBranchTag;
+                    static std::mt19937 cookingRng{std::random_device{}()};
+                    const std::string cookingPhrase = pickRandomCookingPhrase(cookingRng);
+                    std::uniform_int_distribution<int> waitDist(1, 5);
+                    const int waitSeconds = waitDist(cookingRng);
+
+                    // Update displayed order lists so the screen immediately shows [備餐中] + cooking message.
+                    for (auto& o : scopeOrders) {
+                        if (o.orderId == orderId) {
+                            o.status = mutOrder->status;
+                        }
+                    }
+                    for (auto& o : visibleOrders) {
+                        if (o.orderId == orderId) {
+                            o.status = mutOrder->status;
+                        }
+                    }
+                    const int nextTotalPending = std::max(0, totalOwnedPending - 1);
+                    const int nextOtherPending = (mutOrder->shopId != shop.shopId)
+                                                     ? std::max(0, otherBranchPending - 1)
+                                                     : otherBranchPending;
+                    const std::string cookingStatus =
+                        "已接單 " + orderId + orderBranchTag + "｜" + cookingPhrase;
+                    {
+                        std::lock_guard<std::mutex> ioLock(consoleMutex());
+                        output << buildSellerScreen(currentUser, scope, shop, currentShopIdx, ownedShops.size(),
+                                                    shopProducts, scopeOrders, visibleOrders, ownedShopNames,
+                                                    nextOtherPending, nextTotalPending,
+                                                    allBranchesOrders, activeOrdersOnly,
+                                                    cookingStatus, StatusKind::Info)
+                               << std::flush;
+                    }
+                    if (&output == &std::cout) {
+                        std::this_thread::sleep_for(std::chrono::seconds(waitSeconds));
+                    }
+
+                    if (!markReadyForDriver(*mutOrder, errMsg)) {
+                        status = errMsg;
+                        statusKind = StatusKind::Error;
+                    } else {
+                        status = "訂單 " + orderId + " 備餐完成！狀態更新為「等待外送員」" + orderBranchTag;
+                        statusKind = StatusKind::Ok;
+                    }
                 }
             } else if (cmd == "n") {
                 Delivery* mutDelivery = findMutableDelivery(deliveries, orderId);

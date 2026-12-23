@@ -378,6 +378,13 @@ bool pickRandomOpenShop(const std::vector<Shop>& shops,
                         Shop& outShop,
                         std::string& errMsg);
 
+// 從已有且營業中、至少有一項上架商品的店家中，隨機抽選一家與該店一項上架商品
+bool pickRandomOpenShopProduct(const std::vector<Shop>& shops,
+                               const std::vector<Product>& products,
+                               Shop& outShop,
+                               Product& outProduct,
+                               std::string& errMsg);
+
 LoyaltyTier computeLoyaltyTier(long long cumulativeSpend);
 
 int calculateDiscountedDeliveryFee(LoyaltyTier tier, int originalDeliveryFee);

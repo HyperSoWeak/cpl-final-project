@@ -139,7 +139,7 @@ TEST(SellerMenuTest, UsesTheSelectedShopAndVisibleOrderNumber) {
         {"D0002", "O0002", "", DeliveryStatus::Assigned},
         {"D0003", "O0003", "U0003", DeliveryStatus::Delivered},
     };
-    std::istringstream input("1\ns 3\ns\n2\nf\ny 1\nd 1\nq\n");
+    std::istringstream input("1\ns 3\ns\n2\nf\ny 1\nq\n");
     std::ostringstream output;
 
     runSellerMenu(input, output, seller, shops, products, orders, deliveries);
@@ -203,10 +203,12 @@ TEST(SellerMenuTest, SeparatesOwnShopsAndDefaultShopsOrders) {
     EXPECT_NE(screen.find("查看自己店家的訂單"), std::string::npos);
     EXPECT_NE(screen.find("查看預設店家的訂單"), std::string::npos);
     EXPECT_NE(screen.find("已接單 O0002"), std::string::npos);
+    EXPECT_NE(screen.find("訂單 O0002 備餐完成"), std::string::npos);
     EXPECT_NE(screen.find("已切換為「預設店家」模式"), std::string::npos);
     EXPECT_NE(screen.find("已接單 O0001"), std::string::npos);
-    EXPECT_EQ(orders[0].status, OrderStatus::Preparing);
-    EXPECT_EQ(orders[1].status, OrderStatus::Preparing);
+    EXPECT_NE(screen.find("訂單 O0001 備餐完成"), std::string::npos);
+    EXPECT_EQ(orders[0].status, OrderStatus::WaitingDriver);
+    EXPECT_EQ(orders[1].status, OrderStatus::WaitingDriver);
 }
 
 TEST(SellerMenuTest, ExitsCleanlyWhenCancellingScopeSelector) {

@@ -1241,6 +1241,44 @@ bool pickRandomOpenShop(const std::vector<Shop>& shops,
     return true;
 }
 
+bool pickRandomOpenShopProduct(const std::vector<Shop>& shops,
+                               const std::vector<Product>& products,
+                               Shop& outShop,
+                               Product& outProduct,
+                               std::string& errMsg) {
+    errMsg.clear();
+    const auto openShops = getOpenShops(shops);
+    if (openShops.empty()) {
+        errMsg = "目前沒有營業中的店家可供抽選。";
+        return false;
+    }
+
+    struct CandidateShop {
+        Shop shop;
+        std::vector<Product> menu;
+    };
+    std::vector<CandidateShop> candidates;
+    candidates.reserve(openShops.size());
+    for (const auto& shop : openShops) {
+        auto menu = getAvailableProductsByShop(products, shop.shopId);
+        if (!menu.empty()) {
+            candidates.push_back(CandidateShop{shop, std::move(menu)});
+        }
+    }
+    if (candidates.empty()) {
+        errMsg = "目前營業中的店家皆無上架餐點可供抽選。";
+        return false;
+    }
+
+    static std::mt19937 rng{std::random_device{}()};
+    std::uniform_int_distribution<size_t> shopDist(0, candidates.size() - 1);
+    const auto& chosen = candidates[shopDist(rng)];
+    std::uniform_int_distribution<size_t> prodDist(0, chosen.menu.size() - 1);
+    outShop = chosen.shop;
+    outProduct = chosen.menu[prodDist(rng)];
+    return true;
+}
+
 // #18 會員等級與外送費減免（依累積消費分級：Bronze < 1000 / Silver >= 1000 / Gold >= 3000）
 LoyaltyTier computeLoyaltyTier(long long cumulativeSpend) {
     if (cumulativeSpend >= 3000) {

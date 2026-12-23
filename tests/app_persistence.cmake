@@ -21,7 +21,7 @@ function(run_app input expected_code)
 endfunction()
 
 # Checkpoint after each role returns, including a return caused by EOF.
-run_app("*\n1\n1\na 1 2 no sauce\nc\nq\n2\n2\ny 1\nd 1\ne 1\nNew Dish\n140\nq\n3\na 1\nx 1\na 1\np 1\ns 1\nd 1\n" 0)
+run_app("*\n1\n1\na 1 2 no sauce\nc\nq\n2\n2\ny 1\ne 1\nNew Dish\n140\nq\n3\na 1\nx 1\na 1\np 1\ns 1\nd 1\n" 0)
 if(NOT app_output MATCHES "O0001 已送達完成" OR
    NOT app_output MATCHES "已釋出訂單 O0001" OR
    NOT app_output MATCHES "暴風雪")
@@ -95,7 +95,7 @@ endif()
 file(REMOVE "${orders_path}" "${test_dir}/data/shops.txt" "${test_dir}/data/products.txt")
 file(APPEND "${test_dir}/data/raw/shops.csv" "Second Shop,Other Address,0,0,CAT\n")
 file(APPEND "${test_dir}/data/raw/products.csv" "Second Shop,Other Dish,100,no,0,\n")
-run_app("h\nn\nb\n4\nq\n1\n2\nh\nq\na 1\nc\nq\n2\n2\nh\nq\ny 1\nd 1\nq\n3\na 1\nn 1\nn 1\nn 1\nq\nq\n" 0)
+run_app("h\nn\nb\n4\nq\n1\n2\nh\nq\na 1\nc\nq\n2\n2\nh\nq\ny 1\nq\n3\na 1\nn 1\nn 1\nn 1\nq\nq\n" 0)
 foreach(page RANGE 1 4)
     if(NOT app_output MATCHES "GUIDE ${page}")
         message(FATAL_ERROR "Tutorial page ${page} was not displayed")

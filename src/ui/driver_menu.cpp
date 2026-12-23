@@ -223,13 +223,19 @@ bool runDriverMenu(std::istream& input, std::ostream& output,
 
         const DriverEarningsStats stats = calculateDriverEarnings(orders, deliveries, currentUser.userId);
 
-        output << buildDriverScreen(currentUser, shops, orders, poolOrders, myDeliveries,
-                                       stats, sortOrder, activeOnly, status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << buildDriverScreen(currentUser, shops, orders, poolOrders, myDeliveries,
+                                        stats, sortOrder, activeOnly, status, statusKind)
+                   << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);

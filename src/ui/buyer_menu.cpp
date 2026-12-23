@@ -357,11 +357,17 @@ bool runShopSelector(std::istream& input, std::ostream& output,
               << keycap("Enter", initialPick ? "返回主選單" : "返回菜單") << "\n\n"
               << ansi::kAccent << ansi::kBold << "❯ " << ansi::kReset;
 
-        output << frame.str() << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << frame.str() << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            return false;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                return false;
+            }
         }
         line = trim(stripCr(line));
         if (line.empty() || line == "b" || line == "q") {
@@ -468,13 +474,19 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
             }
         }
 
-        output << buildOrderScreen(currentUser, prefs, currentShop, currentShopIdx, openShops.size(),
-                                      shopMenu, shown, cart, status, statusKind, filter)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << buildOrderScreen(currentUser, prefs, currentShop, currentShopIdx, openShops.size(),
+                                       shopMenu, shown, cart, status, statusKind, filter)
+                   << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, false);
+            if (!std::getline(input, line)) {
+                break;
+            }
         }
         line = stripCr(line);
         std::istringstream iss(line);
@@ -536,22 +548,41 @@ bool runBuyerMenu(std::istream& input, std::ostream& output,
                              : ("已取消收藏「" + currentShop.name + "」");
             }
         } else if (cmd == "g" || cmd == "random") {
-            Shop picked;
+            Shop pickedShop;
+            Product pickedProduct;
             std::string errMsg;
-            if (!pickRandomOpenShop(shops, picked, errMsg)) {
+            if (!pickRandomOpenShopProduct(shops, products, pickedShop, pickedProduct, errMsg)) {
                 status = errMsg;
                 statusKind = StatusKind::Error;
             } else {
                 auto pit = std::find_if(openShops.begin(), openShops.end(),
-                                        [&](const Shop& s) { return s.shopId == picked.shopId; });
+                                        [&](const Shop& s) { return s.shopId == pickedShop.shopId; });
                 if (pit != openShops.end()) {
                     const std::size_t nextIdx = static_cast<std::size_t>(std::distance(openShops.begin(), pit));
-                    const bool cleared = !cart.empty() && cart.shopId != picked.shopId;
+                    const bool cleared = !cart.empty() && cart.shopId != pickedShop.shopId;
                     if (cleared) clearCart(cart);
                     currentShopIdx = nextIdx;
                     filter.clear();
-                    status = "隨機抽選到「" + picked.name + "」！" +
-                             (cleared ? "（已清空原店家購物車）" : "");
+
+                    int existingQty = 0;
+                    for (const auto& ci : cart.items) {
+                        if (ci.productId == pickedProduct.productId && ci.note.empty()) {
+                            existingQty = ci.quantity;
+                            break;
+                        }
+                    }
+                    if (1 > kMaxQty - existingQty) {
+                        status = "隨機抽選到「" + pickedShop.name + "」的「" + pickedProduct.name +
+                                 "」，但單品數量已達上限 " + std::to_string(kMaxQty) + " 份";
+                        statusKind = StatusKind::Error;
+                    } else if (!addToCart(cart, pickedProduct, 1, "", errMsg)) {
+                        status = errMsg;
+                        statusKind = StatusKind::Error;
+                    } else {
+                        status = "隨機抽選到「" + pickedShop.name + "」的「" + pickedProduct.name +
+                                 "」x1，已加入購物車！" +
+                                 (cleared ? "（已清空原店家購物車）" : "");
+                    }
                 }
             }
         } else if (cmd == "z" || cmd == "sort") {

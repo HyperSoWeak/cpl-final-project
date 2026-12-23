@@ -214,10 +214,10 @@ std::string buildMainMenuScreen(const User& activeBuyer,
         const char* star = (t % 2 == 0) ? ansi::kXmasGold : ansi::kSnowBright;
         // Pure 1-cell ASCII tree so alignment is strictly straight on every terminal.
         right.push_back(boxRow(std::string("   ") + star + ansi::kBold + "*" + ansi::kReset + "     " +
-                               ansi::kMuted + "聖誕限定下雪版" + ansi::kReset,
+                               ansi::kMuted + "聖誕限定自動下雪版" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
         right.push_back(boxRow(std::string("  ") + ansi::kXmasGreen + "/" + o1 + "o" + ansi::kXmasGreen + "\\" + ansi::kReset + "    " +
-                               ansi::kMuted + "按 Enter 更新雪景" + ansi::kReset,
+                               ansi::kMuted + "自動飄雪・無需按鍵" + ansi::kReset,
                                kRightW, ansi::kBorderCart));
         right.push_back(boxRow(std::string(" ") + ansi::kXmasGreen + "/" + o2 + "*" + ansi::kXmasGreen + "+" + o1 + "o" + ansi::kXmasGreen + "\\" + ansi::kReset + "   " +
                                ansi::kMuted + "輸入 * 切換飄雪／暴風雪" + ansi::kReset,
@@ -346,12 +346,18 @@ bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors
     StatusKind statusKind = StatusKind::Ok;
 
     while (true) {
-        output << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
-                  << std::flush;
+        {
+            std::lock_guard<std::mutex> ioLock(consoleMutex());
+            output << buildMainMenuScreen(activeBuyer, activeSeller, activeDriver, shops, products, orders, status, statusKind)
+                   << std::flush;
+        }
 
         std::string line;
-        if (!std::getline(input, line)) {
-            break;
+        {
+            ScopedSnowAnimator animator(output, kTotalW, true);
+            if (!std::getline(input, line)) {
+                break;
+            }
         }
         const std::string cmd = toLowerAscii(trim(stripCr(line)));
         if (cmd.empty()) {
@@ -368,15 +374,17 @@ bool runMainMenu(std::istream& input, std::ostream& output, std::ostream& errors
             status = "已完成使用教學！按 1 買家點餐、2 賣家後台、3 外送員開始體驗";
             statusKind = StatusKind::Ok;
         } else if (cmd == "*" || cmd == "snow") {
-            SnowMode& mode = currentSnowMode();
+            const SnowMode mode = currentSnowMode();
+            SnowMode next = SnowMode::Gentle;
             if (mode == SnowMode::Gentle) {
-                mode = SnowMode::Blizzard;
+                next = SnowMode::Blizzard;
             } else if (mode == SnowMode::Blizzard) {
-                mode = SnowMode::Off;
+                next = SnowMode::Off;
             } else {
-                mode = SnowMode::Gentle;
+                next = SnowMode::Gentle;
             }
-            status = std::string("聖誕雪景已切換為「") + snowModeLabel(mode) + "」";
+            setSnowMode(next);
+            status = std::string("聖誕雪景已切換為「") + snowModeLabel(next) + "」";
             statusKind = StatusKind::Ok;
         } else if (cmd == "1") {
             checkpoint = openBuyerMenu();
