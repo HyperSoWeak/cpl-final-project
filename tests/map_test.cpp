@@ -59,6 +59,19 @@ TEST_F(MapTest, RouteFollowsStreetsBetweenShopAndDestination) {
     EXPECT_LT(total, 2 * ui::metersBetween(from, to));
 }
 
+TEST_F(MapTest, MapUsesOnlySolidBlocks) {
+    const auto map = ui::loadMapFeatures(findRawDataFile("ntu_map.txt", {}));
+    for (const double metersPerDot : {13.5, 4.8}) {
+        const ui::MapView view(map, 93, 26, {25.0190, 121.5375}, metersPerDot);
+        for (int row = 0; row < view.rows(); ++row) {
+            for (int col = 0; col < view.cols(); ++col) {
+                const char32_t c = view.cell(col, row).ch;
+                ASSERT_TRUE(c == U' ' || (c >= 0x2580 && c <= 0x259F)) << "cell " << col << ", " << row;
+            }
+        }
+    }
+}
+
 TEST_F(MapTest, BuyerPicksShopAndDestinationThenReusesTheLastOne) {
     const User buyer{"U0001", "buyer", "1234", Role::Buyer};
     BuyerPreferences preferences{};

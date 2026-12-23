@@ -23,13 +23,15 @@ constexpr int kSub = 3; // colour samples per dot, on each axis
 constexpr double kMinStroke = 1.5;
 constexpr double kMaxStroke = 9.0;
 
-constexpr Rgb kCity{17, 22, 34};
-constexpr Rgb kCampus{20, 58, 48};
-constexpr Rgb kGreen{30, 84, 58};
+constexpr Rgb kCity{22, 28, 43};
+constexpr Rgb kCampus{22, 64, 52};
+constexpr Rgb kGreen{32, 88, 62};
 constexpr Rgb kPitch{52, 122, 80};
-constexpr Rgb kWater{36, 104, 180};
-constexpr Rgb kHouse{30, 38, 56};
-constexpr Rgb kHall{92, 112, 112};
+constexpr Rgb kWater{44, 118, 196};
+constexpr Rgb kHouse{32, 40, 60};
+constexpr Rgb kHall{88, 116, 114};
+constexpr Rgb kAlley{58, 71, 104};
+constexpr Rgb kCampusLane{62, 112, 78};
 constexpr Rgb kWhite{255, 255, 255};
 constexpr Rgb kInk{24, 24, 28};
 constexpr Rgb kRider{255, 214, 64};
@@ -37,7 +39,7 @@ constexpr Rgb kRider{255, 214, 64};
 // Stroke levels, weakest first. The strongest one wins where two strokes meet.
 enum StrokeLevel { kNoStroke, kMinorRoad, kAvenue, kMajorRoad, kRoute, kTrail };
 constexpr std::array<Rgb, 6> kStrokeColor{{
-    {0, 0, 0}, {92, 106, 138}, {150, 206, 116}, {226, 176, 92}, {255, 86, 120}, {255, 255, 255}}};
+    {0, 0, 0}, kAlley, {150, 206, 116}, {226, 176, 92}, {255, 86, 120}, {255, 255, 255}}};
 
 // Quarter blocks indexed by bits: 1 upper left, 2 upper right, 4 lower left, 8 lower right.
 constexpr std::array<char32_t, 16> kQuarters{U' ', U'▘', U'▝', U'▀', U'▖', U'▌', U'▞', U'▛',
@@ -464,8 +466,6 @@ MapCell MapView::blockCell(int col, int row) const {
 }
 
 void MapView::compose(int col0, int row0, int col1, int row1) {
-    // Bit of each dot in a Unicode braille pattern, by row and column.
-    static constexpr std::array<std::array<unsigned, 2>, 4> kBrailleBit{{{0, 3}, {1, 4}, {2, 5}, {6, 7}}};
     for (int row = std::max(0, row0); row < std::min(rows_, row1); ++row) {
         for (int col = std::max(0, col0); col < std::min(cols_, col1); ++col) {
             int level = kNoStroke;
@@ -479,19 +479,19 @@ void MapView::compose(int col0, int row0, int col1, int row1) {
                 cell = blockCell(col, row);
                 continue;
             }
-            unsigned braille = 0;
             unsigned quarters = 0;
             for (int y = 0; y < 4; ++y) {
                 for (int x = 0; x < 2; ++x) {
                     if (levelAt(col * 2 + x, row * 4 + y) == level) {
-                        braille |= 1u << kBrailleBit[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)];
                         quarters |= 1u << (y / 2 * 2 + x);
                     }
                 }
             }
-            // Alleys are thin dotted lines, larger roads are solid.
-            cell = {level == kMinorRoad ? static_cast<char32_t>(0x2800 + braille) : kQuarters[quarters],
-                    kStrokeColor[static_cast<std::size_t>(level)], dominant(col, row, 0, 4)};
+            // Small streets stay close to the colour around them, so shops and main roads stand out.
+            const Rgb under = dominant(col, row, 0, 4);
+            const bool inCity = under == kCity || under == kHouse;
+            const Rgb color = level == kMinorRoad && !inCity ? kCampusLane : kStrokeColor[static_cast<std::size_t>(level)];
+            cell = {kQuarters[quarters], color, under};
         }
     }
 }
